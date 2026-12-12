@@ -14,9 +14,9 @@ def obtener_prompt_unidad(
     if contexto_libros_ef.strip():
         bloque_libros = f"""
 📚 BIBLIOTECA DE REFERENCIA EN EDUCACIÓN FÍSICA (USA ESTOS ENFOQUES, JUEGOS Y DINÁMICAS):
-\"\"\"
+---
 {contexto_libros_ef}
-\"\"\"
+---
 """
 
     return f"""
@@ -114,9 +114,9 @@ def obtener_prompt_proyecto(
     if contexto_libros_ef.strip():
         bloque_libros = f"""
 📚 BIBLIOTECA DE REFERENCIA EN EDUCACIÓN FÍSICA:
-\"\"\"
+---
 {contexto_libros_ef}
-\"\"\"
+---
 """
 
     return f"""
@@ -204,9 +204,9 @@ def obtener_prompt_sesion(
         bloque_coherencia = f"""
 🚨 CONTEXTO DE COHERENCIA OBLIGATORIA (EXTRAÍDO DE LA UNIDAD/PROYECTO SUBIDO POR EL DOCENTE):
 El docente ha cargado su planificación previa. DEBES respetar estrictamente la secuencia didáctica, el título asignado para la Sesión N.° {num_doc}, su competencia, desempeño precisado, criterios y continuidad respecto a las sesiones anteriores y posteriores:
-\"\"\"
+---
 {contexto_unidad_previa}
-\"\"\"
+---
 """
 
     bloque_bibliografia = ""
@@ -214,9 +214,9 @@ El docente ha cargado su planificación previa. DEBES respetar estrictamente la 
         bloque_bibliografia = f"""
 📚 BASE BIBLIOGRÁFICA DE INNOVACIÓN EN EDUCACIÓN FÍSICA (LIBROS Y MANUALES DEL DOCENTE):
 Utiliza los fundamentos, juegos motores, dinámicas predeportivas y enfoques modernos de estos textos especializados para diseñar las actividades del Desarrollo, haciéndolas altamente motivadoras, lúdicas y adaptadas a la edad de los niños:
-\"\"\"
+---
 {contexto_libros_ef}
-\"\"\"
+---
 """
 
     if lista_estudiantes_txt.strip():
