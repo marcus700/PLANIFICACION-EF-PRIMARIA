@@ -7,7 +7,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Cm, Pt, RGBColor
 from google import genai
 from google.genai import types
 import openpyxl
@@ -15,6 +15,11 @@ import pypdf
 import streamlit as st
 
 from cneb_datos import CNEB_PRIMARIA, obtener_ciclo_primaria
+from prompts_ef import (
+    obtener_prompt_proyecto,
+    obtener_prompt_sesion,
+    obtener_prompt_unidad,
+)
 
 CAPACIDADES_CNEB = {
     "Se desenvuelve de manera autónoma a través de su motricidad": [
@@ -30,6 +35,16 @@ CAPACIDADES_CNEB = {
         "Crea y aplica estrategias y tácticas de juego."
     ]
 }
+
+ENFOQUES_TRANSVERSALES_CNEB = [
+    "Enfoque Inclusivo o de Atención a la Diversidad",
+    "Enfoque de Derechos",
+    "Enfoque Intercultural",
+    "Enfoque Igualdad de Género",
+    "Enfoque Ambiental",
+    "Enfoque Orientación al Bien Común",
+    "Enfoque Búsqueda de la Excelencia"
+]
 
 
 def normalizar_grado_cneb(grado_str: str) -> str:
@@ -49,26 +64,51 @@ def normalizar_grado_cneb(grado_str: str) -> str:
 
 
 def extraer_texto_docx(archivo_subido) -> str:
-    doc = docx.Document(archivo_subido)
-    contenido = []
-    for p in doc.paragraphs:
-        if p.text.strip():
-            contenido.append(p.text.strip())
-    for tabla in doc.tables:
-        for fila in tabla.rows:
-            celdas = [c.text.strip().replace("\n", " ") for c in fila.cells]
-            contenido.append(" | ".join(celdas))
-    return "\n".join(contenido)
+    try:
+        if hasattr(archivo_subido, "seek"):
+            archivo_subido.seek(0)
+        data = archivo_subido.read()
+        if not data:
+            return ""
+        doc = docx.Document(io.BytesIO(data))
+        contenido = []
+        for p in doc.paragraphs:
+            if p.text.strip():
+                contenido.append(p.text.strip())
+        for tabla in doc.tables:
+            for fila in tabla.rows:
+                celdas = [c.text.strip().replace("\n", " ") for c in fila.cells]
+                contenido.append(" | ".join(celdas))
+        return "\n".join(contenido)
+    except Exception:
+        return ""
 
 
 def extraer_texto_pdf(archivo_subido, max_paginas=20) -> str:
-    reader = pypdf.PdfReader(archivo_subido)
-    texto = []
-    for page in reader.pages[:max_paginas]:
-        t = page.extract_text()
-        if t:
-            texto.append(t)
-    return "\n".join(texto)
+    try:
+        if hasattr(archivo_subido, "seek"):
+            archivo_subido.seek(0)
+        data = archivo_subido.read()
+        if not data:
+            return ""
+        stream = io.BytesIO(data)
+        reader = pypdf.PdfReader(stream, strict=False)
+        if reader.is_encrypted:
+            try:
+                reader.decrypt("")
+            except Exception:
+                return ""
+        texto = []
+        for page in reader.pages[:max_paginas]:
+            try:
+                t = page.extract_text()
+                if t:
+                    texto.append(t)
+            except Exception:
+                continue
+        return "\n".join(texto)
+    except Exception:
+        return ""
 
 
 def leer_biblioteca_local(carpeta="biblioteca_ef", max_paginas_por_libro=10) -> str:
@@ -88,25 +128,49 @@ def leer_biblioteca_local(carpeta="biblioteca_ef", max_paginas_por_libro=10) -> 
     return "\n\n".join(fragmentos)
 
 
-def extraer_nomina_excel(archivo_excel) -> str:
-    wb = openpyxl.load_workbook(archivo_excel, data_only=True)
-    sheet = wb.active
-    estudiantes = []
-    idx = 1
-    palabras_ignorar = [
-        "APELLIDOS", "NOMBRES", "N°", "ORDEN", "GRADO",
-        "LISTA", "SECCION", "SECCIÓN", "ESTUDIANTE"
-    ]
-    for row in sheet.iter_rows(values_only=True):
-        fila_txt = [str(c).strip() for c in row if c is not None and str(c).strip() != ""]
-        if fila_txt:
-            posibles_nombres = [x for x in fila_txt if not x.isdigit() and len(x) > 3]
-            if posibles_nombres:
-                nombre_completo = " ".join(posibles_nombres)
-                if not any(k in nombre_completo.upper() for k in palabras_ignorar):
-                    estudiantes.append(f"{idx}. {nombre_completo}")
-                    idx += 1
-    return "\n".join(estudiantes)
+def obtener_hojas_excel(archivo_excel) -> list:
+    try:
+        if hasattr(archivo_excel, "seek"):
+            archivo_excel.seek(0)
+        data = archivo_excel.read()
+        if not data:
+            return []
+        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        hojas = wb.sheetnames
+        wb.close()
+        return hojas
+    except Exception:
+        return []
+
+
+def extraer_nomina_excel(archivo_excel, sheet_name=None) -> str:
+    try:
+        if hasattr(archivo_excel, "seek"):
+            archivo_excel.seek(0)
+        data = archivo_excel.read()
+        if not data:
+            return ""
+        wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
+        sheet = wb[sheet_name] if (sheet_name and sheet_name in wb.sheetnames) else wb.active
+        estudiantes = []
+        idx = 1
+        palabras_ignorar = [
+            "APELLIDOS", "NOMBRES", "N°", "ORDEN", "GRADO",
+            "LISTA", "SECCION", "SECCIÓN", "ESTUDIANTE"
+        ]
+        for row in sheet.iter_rows(values_only=True):
+            fila_txt = [str(c).strip() for c in row if c is not None and str(c).strip() != ""]
+            if fila_txt:
+                posibles_nombres = [x for x in fila_txt if not x.isdigit() and len(x) > 3]
+                if posibles_nombres:
+                    nombre_completo = " ".join(posibles_nombres)
+                    if not any(k in nombre_completo.upper() for k in palabras_ignorar):
+                        estudiantes.append(f"{idx}. {nombre_completo}")
+                        idx += 1
+        wb.close()
+        return "\n".join(estudiantes)
+    except Exception:
+        return ""
 
 
 st.set_page_config(
@@ -117,6 +181,8 @@ st.set_page_config(
 
 st.markdown('''
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
     header, footer, [data-testid="stHeader"], [data-testid="stDecoration"], 
     [data-testid="stStatusWidget"], [data-testid="stViewerBadge"], 
     [data-testid="manage-app-button"], .stAppDeployButton, .viewerBadge_container__1613n {
@@ -124,81 +190,268 @@ st.markdown('''
         visibility: hidden !important;
         opacity: 0 !important;
     }
-    html, body, [data-testid="stAppViewContainer"], .stApp {
-        background-color: #F8FAFC !important;
+
+    /* Fondo y tipografía sofisticada global (sin alterar íconos de Streamlit) */
+    html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"] {
+        background: linear-gradient(180deg, #F4F7FC 0%, #EEF2FF 100%) !important;
         color: #0F172A !important;
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
     .block-container {
         padding-top: 1.2rem !important;
-        padding-bottom: 1rem !important;
+        padding-bottom: 1.8rem !important;
+        max-width: 1220px !important;
+    }
+
+    /* Tarjeta de cabecera principal */
+    .hero-card {
+        background: linear-gradient(135deg, #1E1B4B 0%, #1E3A8A 55%, #0F766E 100%);
+        padding: 1.6rem 2rem;
+        border-radius: 18px;
+        box-shadow: 0 12px 32px rgba(30, 58, 138, 0.22);
+        margin-bottom: 1.4rem;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        text-align: center;
     }
     .main-header {
-        font-size: 2.2rem;
-        color: #1E3A8A;
-        text-align: center;
+        font-family: 'Playfair Display', Georgia, serif !important;
+        font-size: 2.35rem;
+        color: #FFFFFF !important;
         font-weight: 800;
-        margin-bottom: 0.2rem;
+        letter-spacing: 0.4px;
+        margin-bottom: 0.35rem;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
     }
     .sub-header {
-        font-size: 1.05rem;
-        color: #4B5563;
-        text-align: center;
-        margin-bottom: 1.5rem;
+        font-family: 'Outfit', sans-serif !important;
+        font-size: 1.02rem;
+        color: #E0E7FF !important;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        margin: 0;
     }
-    .stTextInput input, .stTextArea textarea, .stSelectbox [data-baseweb="select"] {
+
+    /* Títulos de sección sofisticados */
+    [data-testid="stMain"] h1,
+    [data-testid="stMain"] h2,
+    [data-testid="stMain"] h3,
+    [data-testid="stMain"] h4,
+    [data-testid="stMain"] h5 {
+        font-family: 'Outfit', sans-serif !important;
+        color: #1E1B4B !important;
+        letter-spacing: -0.2px;
+    }
+
+    /* Barra lateral elegante */
+    [data-testid="stSidebar"], [data-testid="stSidebarContent"] {
+        background: linear-gradient(180deg, #EEF2FF 0%, #E0E7FF 100%) !important;
+        color: #0F172A !important;
+        border-right: 1px solid #C7D2FE !important;
+    }
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {
+        font-family: 'Outfit', sans-serif !important;
+        color: #1E1B4B !important;
+        font-weight: 700 !important;
+    }
+
+    /* Etiquetas de todos los campos */
+    [data-testid="stWidgetLabel"],
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stWidgetLabel"] span,
+    [data-testid="stWidgetLabel"] label,
+    [data-testid="stCheckbox"] label,
+    [data-testid="stCheckbox"] p,
+    [data-testid="stSlider"] [data-testid="stTickBarMin"],
+    [data-testid="stSlider"] [data-testid="stTickBarMax"],
+    [data-testid="stThumbValue"] {
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+        color: #0F172A !important;
+        font-weight: 700 !important;
+    }
+
+    /* Ventanas desplegables (Expanders) con estilo tarjeta moderna */
+    [data-testid="stExpander"] {
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #C7D2FE !important;
+        border-radius: 14px !important;
+        box-shadow: 0 4px 16px rgba(30, 58, 138, 0.06) !important;
+        margin-bottom: 0.75rem !important;
+    }
+    [data-testid="stExpander"] details,
+    [data-testid="stExpander"] summary {
+        background: linear-gradient(90deg, #EEF2FF 0%, #F8FAFC 100%) !important;
+        color: #1E1B4B !important;
+        border-radius: 12px !important;
+        padding: 0.35rem 0.6rem !important;
+    }
+    [data-testid="stExpander"] summary p,
+    [data-testid="stExpander"] summary span,
+    [data-testid="stExpander"] summary div {
+        font-family: 'Outfit', sans-serif !important;
+        color: #1E1B4B !important;
+        font-weight: 700 !important;
+        font-size: 1.02rem !important;
+    }
+    [data-testid="stExpander"] summary svg {
+        fill: #1E3A8A !important;
+        color: #1E3A8A !important;
+    }
+
+    /* Cajas de subida de archivos */
+    [data-testid="stFileUploaderDropzone"] {
+        background-color: #F8FAFC !important;
+        border: 2px dashed #6366F1 !important;
+        border-radius: 12px !important;
+        color: #0F172A !important;
+    }
+    [data-testid="stFileUploaderDropzone"] span,
+    [data-testid="stFileUploaderDropzone"] small,
+    [data-testid="stFileUploaderDropzone"] div {
+        color: #1E293B !important;
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+    }
+    [data-testid="stFileUploaderDropzone"] svg {
+        fill: #4F46E5 !important;
+        color: #4F46E5 !important;
+    }
+    [data-testid="stFileUploaderDropzone"] button {
+        background: linear-gradient(135deg, #4F46E5 0%, #2563EB 100%) !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        border-radius: 8px !important;
+        font-weight: 700 !important;
+        padding: 0.4rem 1rem !important;
+    }
+    [data-testid="stFileUploaderDropzone"] button * {
+        color: #FFFFFF !important;
+    }
+    [data-testid="stFileUploaderFile"] {
+        background-color: #EEF2FF !important;
+        border: 1px solid #A5B4FC !important;
+        border-radius: 10px !important;
+        padding: 6px 10px !important;
+    }
+    [data-testid="stFileUploaderFile"] * {
+        color: #1E1B4B !important;
+        font-weight: 600 !important;
+    }
+    [data-testid="stFileUploaderFile"] svg {
+        fill: #4338CA !important;
+        color: #4338CA !important;
+    }
+
+    /* Campos de entrada y selectores */
+    .stTextInput input, .stTextArea textarea, .stNumberInput input,
+    .stSelectbox [data-baseweb="select"],
+    .stMultiSelect [data-baseweb="select"] {
         background-color: #FFFFFF !important;
         color: #0F172A !important;
-        border: 1px solid #94A3B8 !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 10px !important;
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+    }
+    .stSelectbox [data-baseweb="select"] *,
+    .stMultiSelect [data-baseweb="select"] * {
+        color: #0F172A !important;
+    }
+    [data-baseweb="tag"] {
+        background-color: #E0E7FF !important;
+        border: 1px solid #818CF8 !important;
         border-radius: 8px !important;
     }
+    [data-baseweb="tag"] span, [data-baseweb="tag"] svg {
+        color: #312E81 !important;
+        fill: #312E81 !important;
+        font-weight: 600 !important;
+    }
+    [data-baseweb="popover"], [role="listbox"], [role="listbox"] li {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+    }
+    [data-baseweb="tab"] {
+        font-family: 'Outfit', sans-serif !important;
+        color: #475569 !important;
+        font-weight: 700 !important;
+        font-size: 1.02rem !important;
+    }
+    [data-baseweb="tab"][aria-selected="true"] {
+        color: #4F46E5 !important;
+    }
+
+    /* Botones vibrantes y coloridos */
+    div.stButton > button {
+        background: linear-gradient(135deg, #F59E0B 0%, #EA580C 50%, #DC2626 100%) !important;
+        border: none !important;
+        border-radius: 14px !important;
+        padding: 0.85rem 1.6rem !important;
+        box-shadow: 0 8px 22px rgba(234, 88, 12, 0.38) !important;
+        transition: all 0.25s ease !important;
+    }
+    div.stButton > button:hover {
+        transform: translateY(-2px) !important;
+        box-shadow: 0 12px 26px rgba(234, 88, 12, 0.5) !important;
+    }
     div.st-key-btn_unidad > button {
-        background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%) !important;
-        background-color: #7C3AED !important;
-        border: 2px solid #6D28D9 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4) !important;
-        transition: all 0.3s ease !important;
+        background: linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%) !important;
+        border: 2px solid #7C3AED !important;
+        box-shadow: 0 6px 20px rgba(124, 58, 237, 0.35) !important;
+    }
+    div.st-key-btn_unidad > button:hover {
+        box-shadow: 0 10px 26px rgba(124, 58, 237, 0.5) !important;
     }
     div.st-key-btn_proyecto > button {
-        background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
-        background-color: #059669 !important;
+        background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
         border: 2px solid #047857 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 14px rgba(5, 150, 105, 0.4) !important;
-        transition: all 0.3s ease !important;
+        box-shadow: 0 6px 20px rgba(5, 150, 105, 0.35) !important;
+    }
+    div.st-key-btn_proyecto > button:hover {
+        box-shadow: 0 10px 26px rgba(5, 150, 105, 0.5) !important;
     }
     div.st-key-btn_sesion > button {
-        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
-        background-color: #2563EB !important;
-        border: 2px solid #1D4ED8 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4) !important;
-        transition: all 0.3s ease !important;
+        background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%) !important;
+        border: 2px solid #2563EB !important;
+        box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35) !important;
     }
-    div.stButton > button:not([key="btn_unidad"]):not([key="btn_proyecto"]):not([key="btn_sesion"]) {
-        background: linear-gradient(135deg, #1E40AF 0%, #1E3A8A 100%) !important;
-        background-color: #1E40AF !important;
-        border: 2px solid #1D4ED8 !important;
-        border-radius: 12px !important;
-        padding: 0.75rem 1.5rem !important;
-        box-shadow: 0 4px 16px rgba(30, 64, 175, 0.5) !important;
-        transition: all 0.3s ease !important;
+    div.st-key-btn_sesion > button:hover {
+        box-shadow: 0 10px 26px rgba(37, 99, 235, 0.5) !important;
+    }
+    div.st-key-btn_limpiar_lista > button {
+        background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%) !important;
+        border: none !important;
+        padding: 0.45rem 1rem !important;
+        box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3) !important;
+    }
+    div.stDownloadButton > button {
+        background: linear-gradient(135deg, #059669 0%, #0D9488 100%) !important;
+        border: none !important;
+        border-radius: 14px !important;
+        padding: 0.85rem 1.6rem !important;
+        box-shadow: 0 8px 22px rgba(5, 150, 105, 0.38) !important;
     }
     div.stButton > button,
     div.stButton > button *,
-    div.stButton > button p,
-    div.stButton > button span,
-    div.stButton > button div {
+    div.stDownloadButton > button,
+    div.stDownloadButton > button * {
+        font-family: 'Outfit', sans-serif !important;
         color: #FFFFFF !important;
         font-weight: 800 !important;
-        font-size: 1.05rem !important;
-        text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.6) !important;
+        font-size: 1.04rem !important;
+        letter-spacing: 0.2px !important;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35) !important;
     }
 </style>
 ''', unsafe_allow_html=True)
 
-st.markdown('<div class="main-header">⚽ PlanificaEF - Plataforma de Educación Física</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-header">Sistema de Planificación Curricular Especializado en Educación Física Primaria (CNEB - MINEDU)</div>', unsafe_allow_html=True)
+st.markdown('''
+<div class="hero-card">
+    <div class="main-header">⚽ PlanificaEF — Plataforma de Educación Física</div>
+    <p class="sub-header">Sistema Inteligente de Planificación Curricular Especializado en Educación Física Primaria (CNEB - MINEDU Perú)</p>
+</div>
+''', unsafe_allow_html=True)
 
 
 def check_password():
@@ -234,6 +487,10 @@ if 'fname_clean' not in st.session_state:
     st.session_state['fname_clean'] = None
 if 'tipo_documento' not in st.session_state:
     st.session_state['tipo_documento'] = "Unidad de Aprendizaje"
+if 'lista_estudiantes_extraida' not in st.session_state:
+    st.session_state['lista_estudiantes_extraida'] = ""
+if 'archivo_excel_nombre' not in st.session_state:
+    st.session_state['archivo_excel_nombre'] = ""
 
 st.sidebar.title("⚙️ Configuración EF")
 if st.sidebar.button("🔒 Cerrar Sesión"):
@@ -281,22 +538,22 @@ with col_b3:
 tipo_documento = st.session_state['tipo_documento']
 
 COLOR_MAP = {
-    "Unidad de Aprendizaje": "#7C3AED",
-    "Proyecto de Aprendizaje": "#059669",
-    "Sesión de Aprendizaje de Ed. Física": "#2563EB"
+    "Unidad de Aprendizaje": "linear-gradient(90deg, #7C3AED 0%, #5B21B6 100%)",
+    "Proyecto de Aprendizaje": "linear-gradient(90deg, #059669 0%, #047857 100%)",
+    "Sesión de Aprendizaje de Ed. Física": "linear-gradient(90deg, #2563EB 0%, #1D4ED8 100%)"
 }
-banner_color = COLOR_MAP.get(tipo_documento, "#7C3AED")
+banner_bg = COLOR_MAP.get(tipo_documento, "linear-gradient(90deg, #7C3AED 0%, #5B21B6 100%)")
 st.markdown(
     f'''
-    <div style="background-color: {banner_color}; color: #FFFFFF; padding: 10px 16px; border-radius: 10px; text-align: center; font-weight: 700; margin: 0.75rem 0 1.25rem 0;">
-        📍 Área Exclusiva: EDUCACIÓN FÍSICA | Herramienta: {tipo_documento.upper()}
+    <div style="background: {banner_bg}; color: #FFFFFF; padding: 12px 18px; border-radius: 12px; text-align: center; font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.4px; margin: 0.8rem 0 1.25rem 0; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);">
+        📍 Área Exclusiva: EDUCACIÓN FÍSICA &nbsp;|&nbsp; Herramienta Activa: {tipo_documento.upper()}
     </div>
     ''',
     unsafe_allow_html=True
 )
 
 
-def format_run_aptos(run, font_size=Pt(10.5), color_rgb=None, bold=False):
+def format_run_aptos(run, font_size=Pt(11.5), color_rgb=None, bold=False):
     run.font.name = 'Aptos'
     if font_size:
         run.font.size = font_size
@@ -325,23 +582,25 @@ def limpiar_texto_asteriscos(text: str) -> str:
     if not text:
         return ""
     text = re.sub(r'\*\s+\*', ' ', text)
-    text = text.replace('***', '')
+    text = re.sub(r'\*{3,}', '**', text)
     text = re.sub(r'(?<!\*)\*(?!\*)', '', text)
     text = re.sub(r'\*\*\s*\*\*', '', text)
     return text
 
 
-COLOR_LLAMATIVO = RGBColor(29, 78, 216)
-COLOR_SUBTITULOS = RGBColor(30, 64, 175)
+COLOR_LLAMATIVO = RGBColor(29, 78, 216)      # Azul eléctrico
+COLOR_SUBTITULOS = RGBColor(109, 40, 217)    # Púrpura elegante (según diseño Word)
 
 
-def add_formatted_text(paragraph, text, font_size=Pt(10.5), font_color=RGBColor(30, 41, 59), bold_color=COLOR_LLAMATIVO):
+def add_formatted_text(paragraph, text, font_size=Pt(11.5), font_color=RGBColor(30, 41, 59), bold_color=COLOR_LLAMATIVO):
     paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     paragraph.paragraph_format.space_after = Pt(0)
     paragraph.paragraph_format.space_before = Pt(0)
     text_limpio = limpiar_texto_asteriscos(text)
     if text_limpio.count('**') % 2 != 0:
-        text_limpio = text_limpio.replace('**', '')
+        idx_last = text_limpio.rfind('**')
+        if idx_last != -1:
+            text_limpio = text_limpio[:idx_last] + text_limpio[idx_last + 2:]
     parts = re.split(r'(\*\*.*?\*\*)', text_limpio)
     for part in parts:
         if not part:
@@ -370,7 +629,7 @@ def set_cell_background(cell, fill_hex):
     tcPr.append(shading_elm)
 
 
-def set_cell_margins(cell, top=100, bottom=100, left=140, right=140):
+def set_cell_margins(cell, top=90, bottom=90, left=130, right=130):
     tcPr = cell._tc.get_or_add_tcPr()
     tcMar = OxmlElement('w:tcMar')
     for m_name, val in [('w:top', top), ('w:bottom', bottom), ('w:left', left), ('w:right', right)]:
@@ -410,7 +669,7 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     doc = docx.Document()
     style = doc.styles['Normal']
     style.font.name = 'Aptos'
-    style.font.size = Pt(10.5)
+    style.font.size = Pt(11.5)
     style.font.color.rgb = RGBColor(15, 23, 42)
     style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     style.paragraph_format.space_after = Pt(0)
@@ -433,29 +692,29 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     lang.set(qn('w:eastAsia'), 'es-PE')
     lang.set(qn('w:bidi'), 'es-PE')
 
+    # Paleta pastel llamativa y moderna: azul eléctrico, naranja vibrante, verde esmeralda y morado
     AFICHE_THEMES = [
-        {"header": "1E40AF", "text": RGBColor(255, 255, 255), "alt": "F0F7FF", "border": "93C5FD"},
-        {"header": "059669", "text": RGBColor(255, 255, 255), "alt": "F0FDF4", "border": "86EFAC"},
-        {"header": "7C3AED", "text": RGBColor(255, 255, 255), "alt": "FAF5FF", "border": "C4B5FD"},
-        {"header": "D97706", "text": RGBColor(255, 255, 255), "alt": "FFFBEB", "border": "FCD34D"},
-        {"header": "0891B2", "text": RGBColor(255, 255, 255), "alt": "ECFEFF", "border": "67E8F9"},
-        {"header": "DC2626", "text": RGBColor(255, 255, 255), "alt": "FEF2F2", "border": "FCA5A5"}
+        {"header": "1D4ED8", "text": RGBColor(255, 255, 255), "alt": "EFF6FF", "border": "93C5FD"},
+        {"header": "EA580C", "text": RGBColor(255, 255, 255), "alt": "FFF7ED", "border": "FDBA74"},
+        {"header": "059669", "text": RGBColor(255, 255, 255), "alt": "ECFDF5", "border": "6EE7B7"},
+        {"header": "7C3AED", "text": RGBColor(255, 255, 255), "alt": "F5F3FF", "border": "C4B5FD"}
     ]
     table_count = 0
 
     for section in doc.sections:
-        section.top_margin = Inches(0.6)
-        section.bottom_margin = Inches(0.6)
-        section.left_margin = Inches(0.6)
-        section.right_margin = Inches(0.6)
+        # Márgenes según tu diseño: izquierdo 2 cm, derecho 1 cm, superior e inferior 1.5 cm en A4
+        section.top_margin = Cm(1.5)
+        section.bottom_margin = Cm(1.5)
+        section.left_margin = Cm(2.0)
+        section.right_margin = Cm(1.0)
         if es_horizontal:
             section.orientation = WD_ORIENT.LANDSCAPE
-            section.page_width = Inches(11.69)
-            section.page_height = Inches(8.27)
+            section.page_width = Cm(29.7)
+            section.page_height = Cm(21.0)
         else:
             section.orientation = WD_ORIENT.PORTRAIT
-            section.page_width = Inches(8.27)
-            section.page_height = Inches(11.69)
+            section.page_width = Cm(21.0)
+            section.page_height = Cm(29.7)
 
     lines = md_text.split('\n')
     in_table = False
@@ -468,14 +727,22 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
             t = doc.add_table(rows=rows, cols=cols)
             t.alignment = WD_TABLE_ALIGNMENT.CENTER
             set_table_borders(t, color=theme["border"], sz="8", val="single")
+            es_tabla_ilustracion = (
+                cols == 2
+                and any("ILUSTRACIÓN" in c.upper() or "AFICHE" in c.upper() for row_c in t_data for c in row_c)
+            )
+            fsize_celda = Pt(10.5) if cols <= 3 else Pt(9.5)
+
             for r_idx, row_cells in enumerate(t_data):
                 is_header = (r_idx == 0)
                 row_bg = theme["header"] if is_header else (theme["alt"] if r_idx % 2 == 1 else "FFFFFF")
                 for c_idx, cell_value in enumerate(row_cells):
                     if c_idx < cols:
                         cell = t.cell(r_idx, c_idx)
+                        if es_tabla_ilustracion:
+                            cell.width = Cm(12.2) if c_idx == 0 else Cm(5.8)
                         set_cell_background(cell, row_bg)
-                        set_cell_margins(cell, top=90, bottom=90, left=130, right=130)
+                        set_cell_margins(cell, top=85, bottom=85, left=120, right=120)
                         p_cell = cell.paragraphs[0]
                         p_cell.text = ""
                         p_cell.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -484,7 +751,7 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
                         cell_clean = limpiar_texto_asteriscos(cell_value)
                         if is_header:
                             add_formatted_text(
-                                p_cell, cell_clean, font_size=Pt(10.0),
+                                p_cell, cell_clean, font_size=fsize_celda,
                                 font_color=theme["text"], bold_color=theme["text"]
                             )
                             for r in p_cell.runs:
@@ -493,7 +760,7 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
                             if "ESPACIO PARA ILUSTRACIÓN" in cell_clean.upper() or "ILUSTRACIÓN" in cell_clean.upper():
                                 set_cell_background(cell, "FEF9E7")
                             add_formatted_text(
-                                p_cell, cell_clean, font_size=Pt(10.0),
+                                p_cell, cell_clean, font_size=fsize_celda,
                                 font_color=RGBColor(30, 41, 59), bold_color=COLOR_LLAMATIVO
                             )
 
@@ -518,50 +785,51 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
             table_data = []
 
         line_upper = line_str.upper()
+        clean_momento = re.sub(r'^[#\-•*\s]+', '', line_upper).replace('*', '').strip()
         is_inicio = bool(
-            (re.search(r'\bINICIO\b', line_upper) and any(k in line_upper for k in ['APROX', 'MIN', 'MOMENTO', '1.', 'I.', ':']))
-            or line_upper.startswith(('# INICIO', '## INICIO', '### INICIO', '- INICIO', 'INICIO'))
+            re.match(r'^((1\.|I\.|MOMENTO\s*1:?)\s*)?INICIO(\s*\(|:|\s*-|\s*$)', clean_momento)
+            and len(clean_momento) <= 120
         )
         is_desarrollo = bool(
-            (re.search(r'\bDESARROLLO\b', line_upper) and any(k in line_upper for k in ['APROX', 'MIN', 'MOMENTO', '2.', 'II.', ':']))
-            or line_upper.startswith(('# DESARROLLO', '## DESARROLLO', '### DESARROLLO', '- DESARROLLO', 'DESARROLLO'))
+            re.match(r'^((2\.|II\.|MOMENTO\s*2:?)\s*)?DESARROLLO(\s*\(|:|\s*-|\s*$)', clean_momento)
+            and len(clean_momento) <= 120
         )
         is_cierre = bool(
-            (re.search(r'\bCIERRE\b', line_upper) and any(k in line_upper for k in ['APROX', 'MIN', 'MOMENTO', '3.', 'III.', ':']))
-            or line_upper.startswith(('# CIERRE', '## CIERRE', '### CIERRE', '- CIERRE', 'CIERRE'))
+            re.match(r'^((3\.|III\.|MOMENTO\s*3:?)\s*)?CIERRE(\s*\(|:|\s*-|\s*$)', clean_momento)
+            and len(clean_momento) <= 120
         )
 
         if is_inicio:
             p = doc.add_paragraph()
             set_paragraph_shading(p, "DBEAFE")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(3)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(4)
             clean_t = re.sub(r'^[#\-•\s]+', '', line_str).replace('*', '').strip()
             run = p.add_run(f" 🚀  {clean_t} ")
-            format_run_aptos(run, font_size=Pt(11.5), color_rgb=RGBColor(30, 64, 175), bold=True)
+            format_run_aptos(run, font_size=Pt(12.0), color_rgb=RGBColor(29, 78, 216), bold=True)
             continue
 
         if is_desarrollo:
             p = doc.add_paragraph()
             set_paragraph_shading(p, "DCFCE7")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(3)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(4)
             clean_t = re.sub(r'^[#\-•\s]+', '', line_str).replace('*', '').strip()
             run = p.add_run(f" ⚡  {clean_t} ")
-            format_run_aptos(run, font_size=Pt(11.5), color_rgb=RGBColor(5, 150, 105), bold=True)
+            format_run_aptos(run, font_size=Pt(12.0), color_rgb=RGBColor(5, 150, 105), bold=True)
             continue
 
         if is_cierre:
             p = doc.add_paragraph()
             set_paragraph_shading(p, "FCE7F3")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(3)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(4)
             clean_t = re.sub(r'^[#\-•\s]+', '', line_str).replace('*', '').strip()
             run = p.add_run(f" 🏁  {clean_t} ")
-            format_run_aptos(run, font_size=Pt(11.5), color_rgb=RGBColor(157, 23, 77), bold=True)
+            format_run_aptos(run, font_size=Pt(12.0), color_rgb=RGBColor(157, 23, 77), bold=True)
             continue
 
         heading_match = re.match(r'^(#{1,6})\s*(.+)$', line_str)
@@ -571,51 +839,51 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
             level = len(hashes)
             p = doc.add_paragraph()
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(4)
             if level == 1:
-                set_paragraph_shading(p, "1E3A8A")
+                set_paragraph_shading(p, "1D4ED8")
                 run = p.add_run(f" ⚽  {title_text}  ")
-                format_run_aptos(run, font_size=Pt(13.0), color_rgb=RGBColor(255, 255, 255), bold=True)
+                format_run_aptos(run, font_size=Pt(13.5), color_rgb=RGBColor(255, 255, 255), bold=True)
             elif level == 2:
                 run = p.add_run(f"📌 {title_text}")
-                format_run_aptos(run, font_size=Pt(12.0), color_rgb=COLOR_SUBTITULOS, bold=True)
+                format_run_aptos(run, font_size=Pt(12.5), color_rgb=COLOR_SUBTITULOS, bold=True)
             elif level == 3:
                 run = p.add_run(f"➤ {title_text}")
-                format_run_aptos(run, font_size=Pt(11.0), color_rgb=COLOR_SUBTITULOS, bold=True)
+                format_run_aptos(run, font_size=Pt(11.5), color_rgb=COLOR_SUBTITULOS, bold=True)
             else:
                 run = p.add_run(f"• {title_text}")
-                format_run_aptos(run, font_size=Pt(10.5), color_rgb=COLOR_SUBTITULOS, bold=True)
+                format_run_aptos(run, font_size=Pt(11.5), color_rgb=COLOR_SUBTITULOS, bold=True)
             continue
 
         if line_str.startswith('>'):
-            clean_quote = re.sub(r'^>\s*', '', line_str).replace('*', '')
+            clean_quote = re.sub(r'^>\s*', '', line_str)
             p = doc.add_paragraph()
-            set_paragraph_shading(p, "F1F5F9")
+            set_paragraph_shading(p, "F5F3FF")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(2)
             add_formatted_text(
-                p, clean_quote, font_size=Pt(10.5),
-                font_color=RGBColor(15, 23, 42), bold_color=COLOR_LLAMATIVO
+                p, clean_quote, font_size=Pt(11.0),
+                font_color=RGBColor(15, 23, 42), bold_color=COLOR_SUBTITULOS
             )
             continue
 
         if line_str.startswith('• ') or line_str.startswith('- '):
             p = doc.add_paragraph()
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(1)
+            p.paragraph_format.space_before = Pt(1)
             bullet_run = p.add_run("▸ ")
-            format_run_aptos(bullet_run, font_size=Pt(10.5), color_rgb=RGBColor(37, 99, 235), bold=True)
+            format_run_aptos(bullet_run, font_size=Pt(11.5), color_rgb=COLOR_SUBTITULOS, bold=True)
             clean_bullet = line_str[2:].strip()
-            add_formatted_text(p, clean_bullet, font_size=Pt(10.5), bold_color=COLOR_LLAMATIVO)
+            add_formatted_text(p, clean_bullet, font_size=Pt(11.5), bold_color=COLOR_LLAMATIVO)
         elif line_str != "":
             p = doc.add_paragraph()
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.space_before = Pt(0)
-            add_formatted_text(p, line_str, font_size=Pt(10.5), bold_color=COLOR_LLAMATIVO)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(1)
+            add_formatted_text(p, line_str, font_size=Pt(11.5), bold_color=COLOR_LLAMATIVO)
 
     if in_table and table_data:
         table_count += 1
@@ -641,44 +909,69 @@ with c2:
     director = st.text_input("Directora:", "Prof. Luisa Ruth Aronés Herrera")
     docente = st.text_input("Docente de Educación Física:", "Mario A. García Torres")
 with c3:
-    if tipo_documento == "Unidad de Aprendizaje":
-        ciclo_seleccionado_str = st.selectbox(
-            "Ciclo CNEB:",
-            ["III Ciclo (1° y 2° Grado)", "IV Ciclo (3° y 4° Grado)", "V Ciclo (5° y 6° Grado)"],
-            index=0
-        )
-        ciclo_actual = ciclo_seleccionado_str.split(" (")[0]
-        if "III" in ciclo_actual:
-            grado_1_ciclo_str = "1er Grado"
-            grado_2_ciclo_str = "2do Grado"
-            grado_1_cneb = "1° de Primaria"
-            grado_2_cneb = "2° de Primaria"
-        elif "IV" in ciclo_actual:
-            grado_1_ciclo_str = "3er Grado"
-            grado_2_ciclo_str = "4to Grado"
-            grado_1_cneb = "3° de Primaria"
-            grado_2_cneb = "4° de Primaria"
-        else:
-            grado_1_ciclo_str = "5to Grado"
-            grado_2_ciclo_str = "6to Grado"
-            grado_1_cneb = "5° de Primaria"
-            grado_2_cneb = "6° de Primaria"
-        grado_seccion = f"{grado_1_ciclo_str} y {grado_2_ciclo_str}"
-        st.info(f"Ciclo Seleccionado: {ciclo_actual}")
-        grado_normalizado_cneb = None
-    else:
-        grado_seccion = st.selectbox(
-            "Grado y Sección:",
-            ["1er Grado A", "2do Grado A", "3er Grado A", "4to Grado A", "5to Grado A", "6to Grado A"],
-            index=1
-        )
-        grado_normalizado_cneb = normalizar_grado_cneb(grado_seccion)
-        ciclo_actual = obtener_ciclo_primaria(grado_normalizado_cneb)
-        st.info(f"Ciclo CNEB Detectado: {ciclo_actual} | Grado CNEB: {grado_normalizado_cneb}")
+    grado_seccion = st.selectbox(
+        "Grado y Sección:",
+        ["1er Grado A", "2do Grado A", "3er Grado A", "4to Grado A", "5to Grado A", "6to Grado A"],
+        index=1
+    )
+    grado_normalizado_cneb = normalizar_grado_cneb(grado_seccion)
+    ciclo_actual = obtener_ciclo_primaria(grado_normalizado_cneb)
+    lugar_fecha = st.text_input("Lugar y Fecha (Cierre formal):", "Ica, 2026")
+    st.info(f"Ciclo CNEB Detectado: {ciclo_actual} | Grado CNEB: {grado_normalizado_cneb}")
 
+# ==============================================================================
+# MÓDULO INDEPENDIENTE: PADRÓN DE ESTUDIANTES (EXCEL)
+# ==============================================================================
+with st.expander("📋 PADRÓN INDEPENDIENTE DE ESTUDIANTES (Excel para Lista de Cotejo)", expanded=True):
+    archivo_excel = st.file_uploader(
+        "Sube tu lista de estudiantes (.xlsx) de manera independiente (queda guardada aunque cambies de documento):",
+        type=["xlsx"],
+        key="uploader_estudiantes_indep"
+    )
+    if archivo_excel is not None:
+        hojas_excel = obtener_hojas_excel(archivo_excel)
+        if not hojas_excel:
+            st.warning(f"⚠️ No se pudo leer el archivo Excel '{archivo_excel.name}'. Asegúrate de que sea un archivo .xlsx válido.")
+        else:
+            hoja_elegida = hojas_excel[0]
+            if len(hojas_excel) > 1:
+                hoja_elegida = st.selectbox(
+                    "El archivo Excel tiene varias pestañas. Selecciona el grado/sección:",
+                    hojas_excel,
+                    key="sel_hoja_excel"
+                )
+            nomina_leida = extraer_nomina_excel(archivo_excel, sheet_name=hoja_elegida)
+            if nomina_leida.strip():
+                st.session_state['lista_estudiantes_extraida'] = nomina_leida
+                st.session_state['archivo_excel_nombre'] = archivo_excel.name
+            else:
+                st.warning(f"⚠️ No se detectaron nombres de estudiantes en la hoja '{hoja_elegida}'.")
+
+    if st.session_state['lista_estudiantes_extraida'].strip():
+        lineas_est = st.session_state['lista_estudiantes_extraida'].splitlines()
+        col_est_info, col_est_btn = st.columns([4, 1])
+        with col_est_info:
+            st.success(
+                f"👩‍🎓 Nómina independiente activa ({len(lineas_est)} estudiantes cargados desde "
+                f"'{st.session_state['archivo_excel_nombre']}'). Se usará automáticamente en la Lista de Cotejo."
+            )
+        with col_est_btn:
+            if st.button("🗑️ Quitar lista", key="btn_limpiar_lista", use_container_width=True):
+                st.session_state['lista_estudiantes_extraida'] = ""
+                st.session_state['archivo_excel_nombre'] = ""
+                st.rerun()
+
+        st.text_area(
+            "Vista previa de estudiantes cargados:",
+            value=st.session_state['lista_estudiantes_extraida'],
+            height=105,
+            disabled=True
+        )
+
+lista_estudiantes_extraida = st.session_state['lista_estudiantes_extraida']
+total_est_detectados = len(lista_estudiantes_extraida.splitlines()) if lista_estudiantes_extraida.strip() else 30
 contexto_unidad_extraido = ""
 contexto_libros_extraido = ""
-lista_estudiantes_extraida = ""
 
 if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with st.expander("🔗 1. VENTANA DE COHERENCIA: Cargar Unidad o Proyecto previo (Recomendado)", expanded=True):
@@ -692,51 +985,57 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
                 contexto_unidad_extraido = extraer_texto_docx(archivo_unidad_previa)
             else:
                 contexto_unidad_extraido = extraer_texto_pdf(archivo_unidad_previa, max_paginas=25)
-            st.success(
-                f"✅ Unidad/Proyecto vinculado: {archivo_unidad_previa.name} "
-                f"({len(contexto_unidad_extraido)} caracteres analizados para mantener secuencia)."
-            )
+            if contexto_unidad_extraido.strip():
+                st.success(
+                    f"✅ Unidad/Proyecto vinculado: {archivo_unidad_previa.name} "
+                    f"({len(contexto_unidad_extraido)} caracteres analizados para mantener secuencia)."
+                )
+            else:
+                st.warning(
+                    f"⚠️ No se pudo extraer texto de '{archivo_unidad_previa.name}'. "
+                    "Verifica que no sea un PDF escaneado como imagen, dañado o protegido."
+                )
 
-    col_lib, col_est = st.columns(2)
-    with col_lib:
-        with st.expander("📚 2. BIBLIOTECA DE INNOVACIÓN (Libros de Ed. Física en PDF)", expanded=True):
-            libros_subidos = st.file_uploader(
-                "Sube libros o manuales de juegos motores y deportes (.pdf) para innovar las actividades:",
-                type=["pdf"],
-                accept_multiple_files=True,
-                help="La IA tomará juegos modernos, dinámicas predeportivas y metodologías de estos libros."
-            )
-            texto_libros_local = leer_biblioteca_local("biblioteca_ef")
-            fragmentos_subidos = []
-            if libros_subidos:
-                for libro in libros_subidos:
-                    txt_l = extraer_texto_pdf(libro, max_paginas=12)
+    with st.expander("📚 2. BIBLIOTECA DE INNOVACIÓN (Libros de Ed. Física en PDF)", expanded=True):
+        libros_subidos = st.file_uploader(
+            "Sube libros o manuales de juegos motores y deportes (.pdf) para innovar las actividades:",
+            type=["pdf"],
+            accept_multiple_files=True,
+            help="La IA tomará juegos modernos, dinámicas predeportivas y metodologías de estos libros."
+        )
+        texto_libros_local = leer_biblioteca_local("biblioteca_ef")
+        fragmentos_subidos = []
+        if libros_subidos:
+            for libro in libros_subidos:
+                txt_l = extraer_texto_pdf(libro, max_paginas=12)
+                if txt_l.strip():
                     fragmentos_subidos.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:5500]}")
-            contexto_libros_extraido = "\n\n".join(
-                [x for x in [texto_libros_local, "\n\n".join(fragmentos_subidos)] if x.strip()]
-            )
-            if contexto_libros_extraido:
-                st.success("📖 Fuentes bibliográficas de Educación Física listas para innovar la clase.")
-
-    with col_est:
-        with st.expander("📋 3. PADRÓN DE ESTUDIANTES (Excel para Lista de Cotejo)", expanded=True):
-            archivo_excel = st.file_uploader(
-                "Sube tu lista de estudiantes (.xlsx) para llenar automáticamente la Lista de Cotejo:",
-                type=["xlsx"]
-            )
-            if archivo_excel is not None:
-                lista_estudiantes_extraida = extraer_nomina_excel(archivo_excel)
-                total_alum = len(lista_estudiantes_extraida.splitlines())
-                st.success(f"👩‍🎓 Nómina cargada: {total_alum} estudiantes detectados.")
+                else:
+                    st.warning(
+                        f"⚠️ No se pudo leer el PDF '{libro.name}' (archivo incompleto, dañado, escaneado como imagen o protegido). Se omitirá."
+                    )
+        contexto_libros_extraido = "\n\n".join(
+            [x for x in [texto_libros_local, "\n\n".join(fragmentos_subidos)] if x.strip()]
+        )
+        if contexto_libros_extraido:
+            st.success("📖 Fuentes bibliográficas de Educación Física listas para innovar la clase.")
 
     st.markdown("---")
-    f1, f2, f3 = st.columns(3)
+    f1, f2, f3, f4 = st.columns(4)
     with f1:
         num_doc = st.text_input("N.° de Sesión:", "01")
     with f2:
         fecha_sugerida = st.text_input("Fecha:", "22 de junio de 2026")
     with f3:
         duracion_sesion = st.selectbox("Duración de la Clase:", ["45 minutos", "90 minutos", "135 minutos"], index=1)
+    with f4:
+        cant_estudiantes_num = st.number_input(
+            "Cantidad real de estudiantes:",
+            min_value=5,
+            max_value=60,
+            value=total_est_detectados
+        )
+        cantidad_estudiantes_str = f"{cant_estudiantes_num} estudiantes"
 
     st.markdown("##### 📌 Configuración Pedagógica de la Sesión")
     titulo_sesion_input = st.text_input(
@@ -774,8 +1073,13 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with col_s2:
         tipo_motivacion = st.selectbox(
             "Tipo de Motivación para el Inicio de la Clase:",
-            ["A través de una actividad física", "A través de una imagen", "A través de una historia"],
+            ["A través de un afiche / imagen educativa", "A través de una dinámica física inicial", "A través de una historia"],
             index=0
+        )
+        enfoques_sel = st.multiselect(
+            "Enfoque(s) Transversal(es):",
+            ENFOQUES_TRANSVERSALES_CNEB,
+            default=["Enfoque Inclusivo o de Atención a la Diversidad", "Enfoque de Derechos"]
         )
         criterios_custom = st.text_area(
             "Criterios de Evaluación (Opcional - En blanco toma de Unidad o automático):",
@@ -787,12 +1091,12 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
             value=""
         )
 
-    st.markdown("##### 🎒 Cuadro de Recursos y Materiales a Utilizar en la Sesión:")
+    st.markdown("##### 🎒 Cuadro de Recursos y Materiales Reales a Utilizar en la Sesión:")
     col_mat1, col_mat2 = st.columns(2)
     with col_mat1:
         materiales_patio = st.text_area(
-            "⚽ Materiales Deportivos y del Patio:",
-            value="Conos, aros, balones, silbato, tiza para delimitar el patio, colchonetas.",
+            "⚽ Materiales Deportivos y del Patio (indica cantidades reales):",
+            value="20 conos, 25 aros, 15 balones, 15 cuerdas individuales, 1 silbato, tiza, 4 colchonetas.",
             height=70
         )
     with col_mat2:
@@ -825,7 +1129,12 @@ else:
         if libros_subidos_up:
             for libro in libros_subidos_up:
                 txt_l = extraer_texto_pdf(libro, max_paginas=10)
-                fragmentos_subidos_up.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:4500]}")
+                if txt_l.strip():
+                    fragmentos_subidos_up.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:4500]}")
+                else:
+                    st.warning(
+                        f"⚠️ No se pudo leer el PDF '{libro.name}' (archivo incompleto, dañado, escaneado como imagen o protegido). Se omitirá."
+                    )
         contexto_libros_extraido = "\n\n".join(
             [x for x in [texto_libros_local_up, "\n\n".join(fragmentos_subidos_up)] if x.strip()]
         )
@@ -854,146 +1163,24 @@ else:
     capacidades_seleccionadas = []
     materiales_patio = ""
     materiales_estudiante = ""
+    enfoques_sel = []
+    cantidad_estudiantes_str = f"{total_est_detectados} estudiantes"
 
 
-# ==============================================================================
-# PROMPTS ESPECIALIZADOS
-# ==============================================================================
-def generar_prompt_unidad_ef_10_secciones():
-    cneb_datos_text = ""
-    for comp_nombre, comp_info in CNEB_PRIMARIA.items():
-        est_txt = comp_info["estandares"].get(ciclo_actual, "")
-        des_list_g1 = comp_info["desempenos"].get(grado_1_cneb, [])
-        des_list_g2 = comp_info["desempenos"].get(grado_2_cneb, [])
-        cneb_datos_text += f"\n\nCOMPETENCIA: {comp_nombre}\nESTÁNDAR OFICIAL ({ciclo_actual}):\n{est_txt}"
-        cneb_datos_text += f"\nDESEMPEÑOS OFICIALES ({grado_1_ciclo_str}):\n" + "\n".join(des_list_g1)
-        cneb_datos_text += f"\nDESEMPEÑOS OFICIALES ({grado_2_ciclo_str}):\n" + "\n".join(des_list_g2)
-
-    total_sesiones_unidad = duracion_semanas * sesiones_por_semana
-    bloque_libros = ""
-    if contexto_libros_extraido.strip():
-        bloque_libros = f'''
-📚 BIBLIOTECA DE REFERENCIA EN EDUCACIÓN FÍSICA (USA ESTOS ENFOQUES Y JUEGOS MODERNOS):
-{contexto_libros_extraido}
-'''
-
-    return f'''
-Actúa como un especialista en currículo educativo peruano y docente experto en el área de Educación Física para Educación Básica Regular (CNEB).
-Tu tarea es elaborar una UNIDAD DE APRENDIZAJE completa para el CICLO COMPLETO, con una MATRIZ DE PLANIFICACIÓN y una SECUENCIA DE SESIONES diferenciada para cada grado.
-
-🚨 REGLAS CRÍTICAS DE COMPLETITUD Y ESTRUCTURA POR CICLO (OBLIGATORIO LLEGAR HASTA LA SECCIÓN X):
-1. FINALIZA EL DOCUMENTO OBLIGATORIAMENTE HASTA LA SECCIÓN X (RECURSOS Y FIRMAS).
-2. EN LA SECCIÓN VIII (MATRIZ DE PLANIFICACIÓN), genera DOS PLANIFICACIONES COMPLETAS: una para {grado_1_ciclo_str} y otra para {grado_2_ciclo_str}. Dentro de cada una, agrupa las sesiones por competencia (C1, C2, C3), encabezando cada grupo con su estándar resaltando con negrita lo evaluado.
-3. EN LA SECCIÓN IX (SECUENCIA DE SESIONES), genera DOS SECUENCIAS COMPLETAS: una tabla para {grado_1_ciclo_str} y otra para {grado_2_ciclo_str}.
-4. Usa los DESEMPEÑOS ESPECÍFICOS del grado correspondiente para cada matriz.
-5. REGLA OBLIGATORIA DE CRITERIOS: Para cada sesión individual de la matriz, debes formular OBLIGATORIAMENTE EXACTAMENTE 3 CRITERIOS DE EVALUACIÓN claros, observables y medibles (Acción + Contenido + Condición) sin escribir las palabras 'Acción:', 'Contenido:' ni 'Condición:'.
-6. Usa la fórmula para títulos de sesiones: "¡Verbo en plural + acción directa + reto físico!", con lenguaje sencillo y claro.
-{bloque_libros}
-DATOS OFICIALES EXTRAÍDOS DE cneb_datos.py PARA ESTA UNIDAD ({ciclo_actual}):
-{cneb_datos_text}
-
-DATOS PARA LA GENERACIÓN:
-• N° de Unidad: Unidad N° {num_doc}
-• Ciclo / Grados: {ciclo_actual} - ({grado_1_ciclo_str} y {grado_2_ciclo_str})
-• Nombre de la IE: {ie_nombre}
-• Nombre del Docente: {docente}
-• Nombre del Director(a): {director}
-• Duración / Fechas: {duracion_semanas} semanas ({total_sesiones_unidad} sesiones en total) - ({fechas_duracion})
-• Tema central / Problemática a abordar: {problema_contexto}
-• Producto de la Unidad: {producto_unidad}
-
-ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
-# I. TÍTULO DE LA UNIDAD
-# II. DATOS INFORMATIVOS
-# III. SITUACIÓN SIGNIFICATIVA (Contexto, 3 preguntas retadoras y estrategia pedagógica)
-# IV. PRODUCTO DE LA UNIDAD ({producto_unidad})
-# V. ENFOQUES TRANSVERSALES (Tabla de 3 columnas con 2 enfoques)
-# VI. COMPETENCIAS TRANSVERSALES (Tabla de 3 columnas)
-# VII. ESTÁNDARES, COMPETENCIAS Y CAPACIDADES DEL ÁREA DE EDUCACIÓN FÍSICA ({ciclo_actual})
-# VIII. MATRIZ DE PLANIFICACIÓN POR CICLO (ORGANIZADA POR GRADO Y COMPETENCIA)
-
-## MATRIZ DE PLANIFICACIÓN PARA {grado_1_ciclo_str.upper()} (Desempeños de {grado_1_cneb})
-### COMPETENCIA 1: Se desenvuelve de manera autónoma a través de su motricidad
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Estándar completo de C1]
-| Sesiones de C1 | Competencia / Capacidad | Desempeño precisado completo (con negrita la parte movilizada) | Criterios de Evaluación (3 criterios) | Evidencia | Instrumento |
-
-### COMPETENCIA 2: Asume una vida saludable
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Estándar completo de C2]
-| Sesiones de C2 | Competencia / Capacidad | Desempeño precisado completo (con negrita la parte movilizada) | Criterios de Evaluación (3 criterios) | Evidencia | Instrumento |
-
-### COMPETENCIA 3: Interactúa a través de sus habilidades sociomotrices
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Estándar completo de C3]
-| Sesiones de C3 | Competencia / Capacidad | Desempeño precisado completo (con negrita la parte movilizada) | Criterios de Evaluación (3 criterios) | Evidencia | Instrumento |
-
-## MATRIZ DE PLANIFICACIÓN PARA {grado_2_ciclo_str.upper()} (Desempeños de {grado_2_cneb})
-### COMPETENCIA 1: Se desenvuelve de manera autónoma a través de su motricidad
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Estándar completo de C1]
-| Sesiones de C1 | Competencia / Capacidad | Desempeño precisado completo (con negrita la parte movilizada) | Criterios de Evaluación (3 criterios) | Evidencia | Instrumento |
-
-### COMPETENCIA 2: Asume una vida saludable
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Estándar completo de C2]
-| Sesiones de C2 | Competencia / Capacidad | Desempeño precisado completo (con negrita la parte movilizada) | Criterios de Evaluación (3 criterios) | Evidencia | Instrumento |
-
-### COMPETENCIA 3: Interactúa a través de sus habilidades sociomotrices
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Estándar completo de C3]
-| Sesiones de C3 | Competencia / Capacidad | Desempeño precisado completo (con negrita la parte movilizada) | Criterios de Evaluación (3 criterios) | Evidencia | Instrumento |
-
-# IX. SECUENCIA DE SESIONES (Diferenciada por Grado)
-## SECUENCIA DE SESIONES PARA {grado_1_ciclo_str.upper()} ({total_sesiones_unidad} sesiones)
-| N° | Título de la actividad | Propósito de la actividad | Representación gráfica |
-
-## SECUENCIA DE SESIONES PARA {grado_2_ciclo_str.upper()} ({total_sesiones_unidad} sesiones)
-| N° | Título de la actividad (adaptado) | Propósito de la actividad (adaptado) | Representación gráfica |
-
-# X. RECURSOS Y FIRMAS (Docente: {docente} | Directora: {director})
-'''
-
-
-def generar_prompt_proyecto_ef():
-    cneb_datos_text = ""
+def construir_cneb_datos_completo() -> str:
+    bloques = []
     for comp_nombre, comp_info in CNEB_PRIMARIA.items():
         est_txt = comp_info["estandares"].get(ciclo_actual, "")
         des_list = comp_info["desempenos"].get(grado_normalizado_cneb, [])
-        cneb_datos_text += (
-            f"\n\nCOMPETENCIA: {comp_nombre}\nESTÁNDAR OFICIAL ({ciclo_actual}):\n{est_txt}"
-            f"\nDESEMPEÑOS OFICIALES ({grado_normalizado_cneb}):\n" + "\n".join(des_list)
+        bloques.append(
+            f"COMPETENCIA: {comp_nombre}\n"
+            f"ESTÁNDAR OFICIAL COMPLETO ({ciclo_actual}):\n{est_txt}\n"
+            f"DESEMPEÑOS OFICIALES ({grado_normalizado_cneb}):\n" + "\n".join(des_list)
         )
-
-    total_sesiones_proyecto = duracion_semanas * sesiones_por_semana
-    bloque_libros = ""
-    if contexto_libros_extraido.strip():
-        bloque_libros = f'''
-📚 BIBLIOTECA DE REFERENCIA EN EDUCACIÓN FÍSICA:
-{contexto_libros_extraido}
-'''
-
-    return f'''
-Actúa como un Especialista Pedagógico experto en Educación Física del MINEDU Perú. Diseña un Proyecto de Aprendizaje completo bajo el enfoque por competencias del CNEB, llegando obligatoriamente hasta la Sección IX.
-{bloque_libros}
-DATOS OFICIALES EXTRAÍDOS DE cneb_datos.py PARA ESTE PROYECTO ({grado_seccion} - {ciclo_actual}):
-{cneb_datos_text}
-
-DATOS PARA LA GENERACIÓN:
-• N° de Proyecto: Proyecto N° {num_doc} | DRE / UGEL: {dre_ugel} | IE: {ie_nombre}
-• Ciclo / Grado y Sección: {ciclo_actual} - {grado_seccion}
-• Duración: {duracion_semanas} semanas, {sesiones_por_semana} sesiones por semana = {total_sesiones_proyecto} sesiones ({fechas_duracion})
-• Tema Central: {problema_contexto} | Producto Final: {producto_unidad}
-
-ESTRUCTURA OBLIGATORIA:
-# I. TÍTULO DEL PROYECTO
-# II. DATOS INFORMATIVOS
-# III. SITUACIÓN SIGNIFICATIVA (Contexto, Problema, Reto con 3 preguntas y Propósito)
-# IV. CUADRO DE ENFOQUES TRANSVERSALES
-# V. CUADRO DE NEGOCIACIÓN Y PLANIFICACIÓN CON LOS ESTUDIANTES
-# VI. CUADRO DE PROPÓSITOS DE APRENDIZAJE Y EVALUACIÓN MATRIZADA (Por Competencia C1, C2, C3, con Estándar completo arriba y tabla con 3 Criterios por sesión)
-# VII. PLANIFICACIÓN CRONOLÓGICA DETALLADA DE LAS {total_sesiones_proyecto} SESIONES
-| Denominación de la sesión | Propósito detallado de la sesión | Representación gráfica |
-# VIII. PRODUCTOS DEL PROYECTO (Práctico y Tangible: {producto_unidad})
-# IX. RECURSOS, MATERIALES Y FIRMAS (Docente: {docente} | Directora: {director})
-'''
+    return "\n\n".join(bloques)
 
 
-def generar_prompt_sesion_ef():
+def construir_prompt_sesion() -> str:
     comps_str = ", ".join(comps_seleccionadas) if comps_seleccionadas else "Se desenvuelve de manera autónoma a través de su motricidad"
     cneb_datos_sesion_txt = ""
     for comp in comps_seleccionadas:
@@ -1001,155 +1188,71 @@ def generar_prompt_sesion_ef():
             est_oficial = CNEB_PRIMARIA[comp]["estandares"].get(ciclo_actual, "")
             des_oficiales = CNEB_PRIMARIA[comp]["desempenos"].get(grado_normalizado_cneb, [])
             cneb_datos_sesion_txt += f"\n\n--- COMPETENCIA: {comp} ---"
-            cneb_datos_sesion_txt += f"\nESTÁNDAR OFICIAL PARA {ciclo_actual}:\n{est_oficial}"
-            cneb_datos_sesion_txt += f"\nDESEMPEÑOS OFICIALES PARA {grado_normalizado_cneb}:\n" + "\n".join(des_oficiales)
+            cneb_datos_sesion_txt += f"\nESTÁNDAR OFICIAL COMPLETO ({ciclo_actual}):\n{est_oficial}"
+            cneb_datos_sesion_txt += f"\nDESEMPEÑOS OFICIALES ({grado_normalizado_cneb}):\n" + "\n".join(des_oficiales)
 
-    if capacidades_seleccionadas:
-        cap_str = "\n".join([f"- {c}" for c in capacidades_seleccionadas])
-    else:
-        cap_str = "Generar automáticamente según la(s) competencia(s) elegida(s)"
-
+    cap_str = (
+        "\n".join([f"- {c}" for c in capacidades_seleccionadas])
+        if capacidades_seleccionadas
+        else "Generar automáticamente según la(s) competencia(s) elegida(s)"
+    )
     est_str = (
         estandar_custom.strip()
         if estandar_custom.strip()
-        else f"Tomar literalmente el Estándar Oficial de la Unidad subida o del {ciclo_actual} en cneb_datos.py (resaltando en negrita la parte movilizada)."
+        else f"Transcribir 100% COMPLETO el Estándar Oficial de la Unidad o del {ciclo_actual} en cneb_datos.py (resaltando ÚNICAMENTE en **negrita** la parte movilizada en esta sesión)."
     )
     desemp_str = (
         desempeno_custom.strip()
         if desempeno_custom.strip()
-        else f"Tomar exactamente el Desempeño Precisado de la Sesión N.° {num_doc} en la Unidad subida (o precisar el desempeño de {grado_normalizado_cneb} desde cneb_datos.py)."
+        else f"Tomar el Desempeño Precisado de la Sesión N.° {num_doc} en la Unidad subida (o transcribir el desempeño de {grado_normalizado_cneb} resaltando en **negrita** la parte precisada)."
     )
     crit_str = (
         criterios_custom.strip()
         if criterios_custom.strip()
-        else f"Tomar los 3 Criterios de Evaluación de la Sesión N.° {num_doc} de la Unidad subida (o formular 3 criterios claros integrados Acción + Contenido + Condición sin etiquetas)."
+        else f"Tomar los 3 Criterios de Evaluación de la Sesión N.° {num_doc} de la Unidad subida (o formular 3 criterios observables y medibles integrados sin etiquetas)."
     )
     evid_str = (
         evidencia_custom.strip()
         if evidencia_custom.strip()
         else f"Tomar la Evidencia de la Sesión N.° {num_doc} de la Unidad subida (o generar la demostración práctica adecuada)."
     )
-    mat_patio_str = materiales_patio.strip() if materiales_patio.strip() else "Conos, aros, balones, silbato, colchonetas."
-    mat_est_str = materiales_estudiante.strip() if materiales_estudiante.strip() else "Botella de agua personal, toalla pequeña, jabón, polo de cambio."
+    enfoque_str = ", ".join(enfoques_sel) if enfoques_sel else "Enfoque Inclusivo o de Atención a la Diversidad, Enfoque de Derechos"
+    mat_patio_str = materiales_patio.strip() if materiales_patio.strip() else "20 conos, 25 aros, 15 balones, 1 silbato."
+    mat_est_str = materiales_estudiante.strip() if materiales_estudiante.strip() else "Botella de agua personal, toalla de mano, jabón, polo de cambio."
 
-    bloque_coherencia = ""
-    if contexto_unidad_extraido.strip():
-        bloque_coherencia = f'''
-🚨 CONTEXTO OBLIGATORIO DE COHERENCIA SECUENCIAL (UNIDAD / PROYECTO SUBIDO POR EL DOCENTE):
-El docente ha subido su planificación previa. DEBES buscar la Sesión N.° {num_doc} (correspondiente a {grado_normalizado_cneb}) dentro de este documento y respetar ESTRICTAMENTE:
-1. Su Título exacto (a menos que el docente haya escrito otro título manualmente).
-2. Su Competencia, Capacidad, Desempeño precisado, los 3 Criterios de evaluación y Evidencia.
-3. LA PROGRESIÓN DIDÁCTICA: Revisa qué se trabajó en las sesiones anteriores (1, 2...) y qué viene después para que las actividades del Desarrollo sigan una secuencia lógica, gradual y coherente.
-{contexto_unidad_extraido}
-'''
-
-    bloque_bibliografia = ""
-    if contexto_libros_extraido.strip():
-        bloque_bibliografia = f'''
-📚 BIBLIOTECA DE INNOVACIÓN EN EDUCACIÓN FÍSICA (LIBROS Y MANUALES DEL DOCENTE):
-Inspírate en los juegos motores, dinámicas predeportivas, estrategias lúdicas y metodologías modernas de estos textos para diseñar las actividades del Desarrollo, logrando clases dinámicas, divertidas y altamente motivadoras para niños de primaria:
-{contexto_libros_extraido}
-'''
-
-    if lista_estudiantes_extraida.strip():
-        instruccion_lista = f"Incluye EXACTAMENTE la siguiente nómina real de estudiantes cargada desde el Excel del docente:\n{lista_estudiantes_extraida}"
-    else:
-        instruccion_lista = "Incluye una tabla limpia con los 3 criterios de evaluación y 10 estudiantes representativos numerados."
-
-    return f'''
-Actúa como Docente Experto en Educación Física para Primaria bajo el enfoque oficial del CNEB del MINEDU Perú.
-Elabora una SESIÓN DE CLASE PRÁCTICA DE EDUCACIÓN FÍSICA completa para {grado_seccion} ({ciclo_actual} - {grado_normalizado_cneb}).
-{bloque_coherencia}
-{bloque_bibliografia}
-DATOS OFICIALES EXTRAÍDOS DE cneb_datos.py PARA ESTA SESIÓN:
-{cneb_datos_sesion_txt}
-
-DATOS INGRESADOS PARA LA SESIÓN:
-• N.° de Sesión: {num_doc}
-• Título de la actividad: "{problema_contexto}"
-• IE: {ie_nombre} | Docente: {docente} | Fecha: {fecha_sugerida} | Duración: {duracion_sesion}
-• Grado y Ciclo: {grado_seccion} - {ciclo_actual} ({grado_normalizado_cneb})
-• Tipo de Motivación elegida: {tipo_motivacion}
-• Competencia(s) solicitada(s): {comps_str}
-• Capacidades solicitadas:
-{cap_str}
-• Estándar a aplicar: {est_str}
-• Desempeño a aplicar / precisado: {desemp_str}
-• Criterios solicitados: {crit_str}
-• Evidencia solicitada: {evid_str}
-• Materiales Deportivos y del Patio: {mat_patio_str}
-• Recursos de Higiene y del Estudiante: {mat_est_str}
-
-REGLAS DE FORMATO Y ESTRUCTURA OBLIGATORIA DE LA SESIÓN:
-# SESIÓN DE APRENDIZAJE DE EDUCACIÓN FÍSICA N.º {num_doc}
-## "[TÍTULO DE LA SESIÓN EN MAYÚSCULAS]"
-
-## I. DATOS INFORMATIVOS
-| DATOS INFORMATIVOS | DETALLE |
-|---|---|
-| Institución Educativa | {ie_nombre} |
-| Docente de Educación Física | {docente} |
-| Grado y Sección | {grado_seccion} ({ciclo_actual}) |
-| Fecha | {fecha_sugerida} |
-| Duración | {duracion_sesion} |
-
-## II. PROPÓSITOS DE APRENDIZAJE Y EVIDENCIAS
-ESTÁNDAR CNEB COMPLETO ({ciclo_actual}): [Texto íntegro del estándar del ciclo con negrita en la parte aplicada]
-| ÁREA | COMPETENCIA Y CAPACIDADES | DESEMPEÑO PRECISADO COMPLETO (con negrita) | EXACTAMENTE 3 CRITERIOS DE EVALUACIÓN (Integrados sin etiquetas) | PROPÓSITO DE LA CLASE | EVIDENCIA | INSTRUMENTO |
-
-## III. ENFOQUE TRANSVERSAL
-| ENFOQUE TRANSVERSAL PRIORIZADO | VALOR(ES) | ACTITUDES OBSERVABLES |
-
-## IV. COMPETENCIAS TRANSVERSALES
-| COMPETENCIA TRANSVERSAL | CAPACIDADES | DESEMPEÑOS PRECISADOS |
-
-## V. PREPARACIÓN DE LA CLASE Y MATERIALES A UTILIZAR
-| ¿Qué necesitamos hacer antes de la sesión de Ed. Física? | ¿Qué recursos y materiales se utilizarán? ({mat_patio_str} / {mat_est_str}) |
-
-## VI. MOMENTOS DE LA CLASE DE EDUCACIÓN FÍSICA
-
-### INICIO (Aprox. 20 min)
-Redactado en PRIMERA PERSONA DEL PLURAL Y TIEMPO PRESENTE:
-1. Motivación ({tipo_motivacion}): [Desarrollar la motivación según el tipo elegido].
-2. Saberes previos: [Preguntas abiertas sobre el tema/movimientos].
-3. Problematización / Conflicto cognitivo: [Reto motriz o pregunta desafiante].
-4. Propósito de la clase: [Comunicar qué aprenderán hoy].
-5. Criterios de evaluación: [Explicar cómo serán evaluados].
-6. Acuerdos de convivencia: [2 a 3 normas de seguridad en el patio].
-
-### DESARROLLO (Aprox. 55 min) - ENFOQUE LÚDICO, DEPORTIVO Y MOTIVADOR
-Redactado en PRIMERA PERSONA DEL PLURAL Y TIEMPO PRESENTE, detallando Nombre entre comillas, Organización y materiales, Descripción paso a paso, Reglas claras y Variante de progresión:
-1. Activación Fisiológica (Calentamiento dinámico y preventivo):
-- **Movilidad Articular y Trote Lúdico:** [Detalle]
-- **Estiramientos activos y coordinación:** [Detalle]
-2. Actividad Básica (Familiarización y Exploración Motriz - 2 Actividades detalladas):
-- **Actividad A (Exploración individual / en parejas):** [Detalle]
-- **Actividad B (Interacción socio-motriz en pequeños grupos):** [Detalle]
-3. Actividad Avanzada (Progresión Pedagógica y Complejización - 2 Actividades detalladas):
-- **Actividad A (Complejización motriz y encadenamiento):** [Detalle]
-- **Actividad B (Variabilidad, reto y oposición suave):** [Detalle]
-4. Actividad de Aplicación (Transferencia y Consolidación en Juego Modificado / Predeportivo - 1 Gran Juego Principal):
-- **Nombre del Juego de Aplicación:** [Detalle]
-- **Organización y espacio del patio:** [Detalle]
-- **Reglas completas y sistema de puntuación:** [Detalle]
-- **Pausa breve de hidratación consciente:** [Detalle]
-
-### CIERRE (Aprox. 15 min)
-1. Actividad de Recuperación (Vuelta a la calma): Respiración guiada y estiramientos suaves.
-2. Metacognición motriz: 3 a 4 preguntas reflexivas explícitas.
-3. Rutina Obligatoria de Higiene Personal: Lavado de manos con jabón, secado con toalla y cambio de polo deportivo.
-
-## VII. LISTA DE COTEJO DE EDUCACIÓN FÍSICA
-{instruccion_lista}
-Al final, incluye espacio para firma del Docente de Educación Física ({docente}) y V.° B.° de la Directora ({director}).
-'''
+    return obtener_prompt_sesion(
+        num_doc=num_doc,
+        ciclo_actual=ciclo_actual,
+        grado_seccion=grado_seccion,
+        ie_nombre=ie_nombre,
+        director=director,
+        docente=docente,
+        fecha_sugerida=fecha_sugerida,
+        duracion_sesion=duracion_sesion,
+        tipo_motivacion=tipo_motivacion,
+        titulo_sesion=problema_contexto,
+        comps_str=comps_str,
+        cap_str=cap_str,
+        est_str=est_str,
+        desemp_str=desemp_str,
+        crit_str=crit_str,
+        evid_str=evid_str,
+        enfoque_str=enfoque_str,
+        mat_patio_str=mat_patio_str,
+        mat_est_str=mat_est_str,
+        cantidad_estudiantes=cantidad_estudiantes_str,
+        cneb_datos_sesion_txt=cneb_datos_sesion_txt,
+        contexto_unidad_previa=contexto_unidad_extraido,
+        contexto_libros_ef=contexto_libros_extraido,
+        lista_estudiantes_txt=lista_estudiantes_extraida,
+    )
 
 
 # ==============================================================================
 # EJECUCIÓN CON AUTODETECCIÓN Y BLINDAJE DE MODELOS
 # ==============================================================================
 st.markdown("---")
-if st.button(f"✨ Generar {tipo_documento}"):
+if st.button(f"✨ Generar {tipo_documento}", use_container_width=True):
     if not api_key:
         st.error("⚠️ Ingresa tu API Key de Google AI Studio en la barra lateral izquierda.")
     elif not problema_contexto:
@@ -1158,16 +1261,47 @@ if st.button(f"✨ Generar {tipo_documento}"):
         try:
             client = genai.Client(api_key=api_key)
             if tipo_documento == "Unidad de Aprendizaje":
-                prompt_maestro = generar_prompt_unidad_ef_10_secciones()
+                prompt_maestro = obtener_prompt_unidad(
+                    num_doc=num_doc,
+                    ciclo_actual=ciclo_actual,
+                    grado_seccion=grado_seccion,
+                    ie_nombre=ie_nombre,
+                    docente=docente,
+                    director=director,
+                    duracion_semanas=duracion_semanas,
+                    sesiones_por_semana=sesiones_por_semana,
+                    fechas_duracion=fechas_duracion,
+                    problema_contexto=problema_contexto,
+                    producto_unidad=producto_unidad,
+                    cneb_datos_text=construir_cneb_datos_completo(),
+                    lugar_fecha=lugar_fecha,
+                    contexto_libros_ef=contexto_libros_extraido,
+                )
             elif tipo_documento == "Proyecto de Aprendizaje":
-                prompt_maestro = generar_prompt_proyecto_ef()
+                prompt_maestro = obtener_prompt_proyecto(
+                    num_doc=num_doc,
+                    ciclo_actual=ciclo_actual,
+                    grado_seccion=grado_seccion,
+                    dre_ugel=dre_ugel,
+                    ie_nombre=ie_nombre,
+                    docente=docente,
+                    director=director,
+                    duracion_semanas=duracion_semanas,
+                    sesiones_por_semana=sesiones_por_semana,
+                    fechas_duracion=fechas_duracion,
+                    problema_contexto=problema_contexto,
+                    producto_unidad=producto_unidad,
+                    cneb_datos_text=construir_cneb_datos_completo(),
+                    lugar_fecha=lugar_fecha,
+                    contexto_libros_ef=contexto_libros_extraido,
+                )
             else:
-                prompt_maestro = generar_prompt_sesion_ef()
+                prompt_maestro = construir_prompt_sesion()
 
             sys_inst = '''Eres un Especialista Curricular del MINEDU Perú dedicado exclusivamente al área de Educación Física. Generas documentos pedagógicos completos en Markdown alineados estrictamente al CNEB.
 REGLA ABSOLUTA DE FORMATO DE VIÑETAS: Para viñetas utiliza únicamente el guion ("- ") seguido del texto en negrita con doble asterisco ("**Título:** detalle"). Queda terminantemente PROHIBIDO usar asteriscos duplicados como "* *" o dejar asteriscos flotantes.
-REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar o dejar incompletos los documentos al final.
-Para evitar que el documento se corte al final, debes ser SINTÉTICO, CONCISO Y DIRECTO dentro de las celdas de las tablas, garantizando que el documento se redacte ENTERO de principio a fin, concluyendo obligatoriamente en la última sección con el espacio para firmas correspondientes.'''
+REGLA ABSOLUTA SOBRE ESTÁNDARES Y DESEMPEÑOS: Los Estándares de Aprendizaje del CNEB y los Desempeños del grado NUNCA deben resumirse, recortarse ni acortarse con "...". Deben transcribirse ÍNTEGRAMENTE palabra por palabra, resaltando ÚNICAMENTE en **negrita** la parte exacta que se moviliza/precisa en cada sesión (prohibido poner todo el estándar en negrita).
+REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar o dejar incompletos los documentos al final. Concluye obligatoriamente todas las sesiones y la sección final de cierre formal con el espacio para firmas correspondientes.'''
 
             with st.spinner(f"⚽ Google Gemini está redactando tu {tipo_documento} para {grado_seccion}..."):
                 config = types.GenerateContentConfig(
@@ -1222,7 +1356,7 @@ Para evitar que el documento se corte al final, debes ser SINTÉTICO, CONCISO Y 
 
                 st.session_state['resultado_md'] = response.text
                 st.session_state['tipo_doc_generado'] = tipo_documento
-                st.session_state['fname_clean'] = f"{tipo_documento.replace(' ', '')}EF{ciclo_actual.replace(' ', '')}.docx"
+                st.session_state['fname_clean'] = f"{tipo_documento.replace(' ', '')}EF_{grado_seccion.replace(' ', '')}.docx"
                 st.success(f"✅ ¡{tipo_documento} de Educación Física generado con éxito!")
         except Exception as e:
             err_str = str(e)
@@ -1256,4 +1390,4 @@ if st.session_state['resultado_md'] is not None:
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             use_container_width=True
         )
-        st.info("💡 Nota: El archivo Word incluye sombreado en Inicio, Desarrollo y Cierre, actividades en negrita con letras de color llamativo, sin asteriscos ('* *'), tipografía Aptos (10.5 pt), justificado y bordes en 1 pt.")
+        st.info("💡 Nota: Word generado en A4 con márgenes 2 cm / 1 cm / 1.5 cm, fuente Aptos 11.5 pt, subtítulos en púrpura, paleta pastel (azul eléctrico, naranja vibrante, verde esmeralda y morado) y recuadros laterales para ilustraciones en la Sesión.")
