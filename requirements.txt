@@ -1,3 +1,6 @@
 streamlit
 google-genai
 python-docx
+pypdf
+openpyxl
+Pillow
