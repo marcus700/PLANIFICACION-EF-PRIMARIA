@@ -59,7 +59,7 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 ### IV. MATRIZ DE PROPÓSITOS DE APRENDIZAJE, ESTÁNDARES Y EVALUACIÓN POR SESIÓN
 - Crea un bloque/cuadro individual y secuencial para **cada una de las {total_sesiones} sesiones** (del N.° 1 al N.° {total_sesiones}), asegurando progresión pedagógica (de lo simple a lo complejo) y equilibrando las 3 competencias del área.
 - Para CADA sesión, presenta:
-  > **ESTÁNDAR DE APRENDIZAJE CNEB ({ciclo_actual}):** [Texto íntegro del estándar correspondiente al ciclo, resaltando en **negrita** únicamente la parte que se moviliza en esa sesión].
+  > **ESTÁNDAR DE APRENDIZAJE CNEB ({ciclo_actual}):** [Texto completo del estándar correspondiente al ciclo tal como esta en el CNEB, resaltando en **negrita** únicamente la parte que se moviliza en esa sesión].
   
   | Competencia y Capacidades (Colocar ÚNICAMENTE la competencia principal de esta sesión) | Desempeño Precisado (Colocar el desempeño completo del grado según CNEB, resaltando en **negrita** únicamente la parte precisada) | Criterios de Evaluación (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | Evidencia e Instrumento (Actuación del estudiante + Lista de cotejo/Escala/Rúbrica) |
 
