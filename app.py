@@ -46,6 +46,13 @@ ENFOQUES_TRANSVERSALES_CNEB = [
     "Enfoque Búsqueda de la Excelencia"
 ]
 
+GRADOS_OPCIONES = [
+    "1er Grado", "2do Grado", "3er Grado",
+    "4to Grado", "5to Grado", "6to Grado"
+]
+SECCIONES_OPCIONES = ["A", "B", "C", "D", "E", "Única"]
+TODAS_LAS_AULAS = [f"{g} {s}" for g in GRADOS_OPCIONES for s in SECCIONES_OPCIONES]
+
 
 def normalizar_grado_cneb(grado_str: str) -> str:
     if "1" in grado_str:
@@ -61,6 +68,49 @@ def normalizar_grado_cneb(grado_str: str) -> str:
     if "6" in grado_str:
         return "6° de Primaria"
     return "2° de Primaria"
+
+
+def detectar_aula_desde_texto(texto: str) -> str:
+    if not texto:
+        return "1er Grado A"
+    t = texto.upper()
+    for k, v in {"Á": "A", "É": "E", "Í": "I", "Ó": "O", "Ú": "U"}.items():
+        t = t.replace(k, v)
+    t = re.sub(r'[_\-\./]+', ' ', t)
+
+    grado_detectado = None
+    patrones_grado = [
+        ("1er Grado", r'\b(1RO|1ER|1ERO|PRIMERO|1°|1º|1)\b|(?<!\d)1(?=[°º]?[A-E]\b)'),
+        ("2do Grado", r'\b(2DO|SEGUNDO|2°|2º|2)\b|(?<!\d)2(?=[°º]?[A-E]\b)'),
+        ("3er Grado", r'\b(3RO|3ER|3ERO|TERCERO|3°|3º|3)\b|(?<!\d)3(?=[°º]?[A-E]\b)'),
+        ("4to Grado", r'\b(4TO|CUARTO|4°|4º|4)\b|(?<!\d)4(?=[°º]?[A-E]\b)'),
+        ("5to Grado", r'\b(5TO|QUINTO|5°|5º|5)\b|(?<!\d)5(?=[°º]?[A-E]\b)'),
+        ("6to Grado", r'\b(6TO|SEXTO|6°|6º|6)\b|(?<!\d)6(?=[°º]?[A-E]\b)'),
+    ]
+    for nombre_g, pat in patrones_grado:
+        if re.search(pat, t):
+            grado_detectado = nombre_g
+            break
+
+    seccion_detectada = None
+    if re.search(r'\bUNIC[OA]\b', t):
+        seccion_detectada = "Única"
+    else:
+        m_sec = re.search(r'\b(?:SECCION|SEC)\s*[:\-]?\s*([A-E])\b', t)
+        if not m_sec:
+            m_sec = re.search(r'(?<!\d)[1-6]\s*(?:RO|DO|TO|ER|ERO)?\s*[°º]?\s*(?:GRADO\s*)?([A-E])\b', t)
+        if not m_sec:
+            m_sec = re.search(r'\b([B-E])\b', t)
+        if not m_sec:
+            m_sec = re.search(r'\b(A)\b\s*$', t)
+        if m_sec:
+            seccion_detectada = m_sec.group(1)
+
+    if grado_detectado and seccion_detectada:
+        return f"{grado_detectado} {seccion_detectada}"
+    if grado_detectado:
+        return f"{grado_detectado} A"
+    return "1er Grado A"
 
 
 def extraer_texto_docx(archivo_subido) -> str:
@@ -143,24 +193,32 @@ def obtener_hojas_excel(archivo_excel) -> list:
         return []
 
 
-def extraer_nomina_excel(archivo_excel, sheet_name=None) -> str:
+def extraer_nomina_excel_con_cabecera(archivo_excel, sheet_name=None) -> tuple:
     try:
         if hasattr(archivo_excel, "seek"):
             archivo_excel.seek(0)
         data = archivo_excel.read()
         if not data:
-            return ""
+            return "", ""
         wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
         sheet = wb[sheet_name] if (sheet_name and sheet_name in wb.sheetnames) else wb.active
         estudiantes = []
+        cabecera_filas = []
         idx = 1
         palabras_ignorar = [
             "APELLIDOS", "NOMBRES", "N°", "ORDEN", "GRADO",
-            "LISTA", "SECCION", "SECCIÓN", "ESTUDIANTE"
+            "LISTA", "SECCION", "SECCIÓN", "ESTUDIANTE",
+            "NOMINA", "NÓMINA", "MATRICULA", "MATRÍCULA",
+            "MINISTERIO DE EDUCACION", "MINISTERIO DE EDUCACIÓN",
+            "INSTITUCION EDUCATIVA", "INSTITUCIÓN EDUCATIVA",
+            "CODIGO MODULAR", "CÓDIGO MODULAR", "AÑO ESCOLAR",
+            "NIVEL", "TURNO", "UGEL", "TOTAL DE"
         ]
-        for row in sheet.iter_rows(values_only=True):
+        for row_idx, row in enumerate(sheet.iter_rows(values_only=True)):
             fila_txt = [str(c).strip() for c in row if c is not None and str(c).strip() != ""]
             if fila_txt:
+                if row_idx < 10:
+                    cabecera_filas.append(" ".join(fila_txt))
                 posibles_nombres = [x for x in fila_txt if not x.isdigit() and len(x) > 3]
                 if posibles_nombres:
                     nombre_completo = " ".join(posibles_nombres)
@@ -168,9 +226,9 @@ def extraer_nomina_excel(archivo_excel, sheet_name=None) -> str:
                         estudiantes.append(f"{idx}. {nombre_completo}")
                         idx += 1
         wb.close()
-        return "\n".join(estudiantes)
+        return "\n".join(estudiantes), " ".join(cabecera_filas)
     except Exception:
-        return ""
+        return "", ""
 
 
 st.set_page_config(
@@ -419,7 +477,7 @@ st.markdown('''
     div.st-key-btn_sesion > button:hover {
         box-shadow: 0 10px 26px rgba(37, 99, 235, 0.5) !important;
     }
-    div.st-key-btn_limpiar_lista > button {
+    div.st-key-btn_limpiar_listas > button {
         background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%) !important;
         border: none !important;
         padding: 0.45rem 1rem !important;
@@ -487,10 +545,10 @@ if 'fname_clean' not in st.session_state:
     st.session_state['fname_clean'] = None
 if 'tipo_documento' not in st.session_state:
     st.session_state['tipo_documento'] = "Unidad de Aprendizaje"
-if 'lista_estudiantes_extraida' not in st.session_state:
-    st.session_state['lista_estudiantes_extraida'] = ""
-if 'archivo_excel_nombre' not in st.session_state:
-    st.session_state['archivo_excel_nombre'] = ""
+if 'listas_cargadas' not in st.session_state:
+    st.session_state['listas_cargadas'] = {}
+if 'uploader_excel_ver' not in st.session_state:
+    st.session_state['uploader_excel_ver'] = 0
 
 st.sidebar.title("⚙️ Configuración EF")
 if st.sidebar.button("🔒 Cerrar Sesión"):
@@ -589,7 +647,7 @@ def limpiar_texto_asteriscos(text: str) -> str:
 
 
 COLOR_LLAMATIVO = RGBColor(29, 78, 216)      # Azul eléctrico
-COLOR_SUBTITULOS = RGBColor(109, 40, 217)    # Púrpura elegante (según diseño Word)
+COLOR_SUBTITULOS = RGBColor(109, 40, 217)    # Púrpura elegante
 
 
 def add_formatted_text(paragraph, text, font_size=Pt(11.5), font_color=RGBColor(30, 41, 59), bold_color=COLOR_LLAMATIVO):
@@ -702,7 +760,7 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     table_count = 0
 
     for section in doc.sections:
-        # Márgenes según tu diseño: izquierdo 2 cm, derecho 1 cm, superior e inferior 1.5 cm en A4
+        # Márgenes: izquierdo 2 cm, derecho 1 cm, superior e inferior 1.5 cm en A4
         section.top_margin = Cm(1.5)
         section.bottom_margin = Cm(1.5)
         section.left_margin = Cm(2.0)
@@ -909,67 +967,118 @@ with c2:
     director = st.text_input("Directora:", "Prof. Luisa Ruth Aronés Herrera")
     docente = st.text_input("Docente de Educación Física:", "Mario A. García Torres")
 with c3:
-    grado_seccion = st.selectbox(
-        "Grado y Sección:",
-        ["1er Grado A", "2do Grado A", "3er Grado A", "4to Grado A", "5to Grado A", "6to Grado A"],
-        index=1
-    )
+    col_gr, col_sec = st.columns(2)
+    with col_gr:
+        grado_sel = st.selectbox("Grado:", GRADOS_OPCIONES, index=1)
+    with col_sec:
+        seccion_sel = st.selectbox("Sección:", SECCIONES_OPCIONES, index=0)
+    grado_seccion = f"{grado_sel} {seccion_sel}"
     grado_normalizado_cneb = normalizar_grado_cneb(grado_seccion)
     ciclo_actual = obtener_ciclo_primaria(grado_normalizado_cneb)
     lugar_fecha = st.text_input("Lugar y Fecha (Cierre formal):", "Ica, 2026")
-    st.info(f"Ciclo CNEB Detectado: {ciclo_actual} | Grado CNEB: {grado_normalizado_cneb}")
+    st.info(f"Aula Activa: {grado_seccion} | {ciclo_actual}")
 
 # ==============================================================================
-# MÓDULO INDEPENDIENTE: PADRÓN DE ESTUDIANTES (EXCEL)
+# MÓDULO INDEPENDIENTE: MÚLTIPLES LISTAS DE ESTUDIANTES (EXCEL)
 # ==============================================================================
-with st.expander("📋 PADRÓN INDEPENDIENTE DE ESTUDIANTES (Excel para Lista de Cotejo)", expanded=True):
-    archivo_excel = st.file_uploader(
-        "Sube tu lista de estudiantes (.xlsx) de manera independiente (queda guardada aunque cambies de documento):",
+with st.expander("📋 PADRÓN INDEPENDIENTE DE ESTUDIANTES (Carga varias listas por Grado y Sección)", expanded=True):
+    archivos_excel = st.file_uploader(
+        "Sube uno o varios archivos Excel (.xlsx) — uno por salón o un archivo con varias pestañas. La plataforma elegirá automáticamente la lista según el Grado y Sección que estés trabajando:",
         type=["xlsx"],
-        key="uploader_estudiantes_indep"
+        accept_multiple_files=True,
+        key=f"uploader_multi_excel_{st.session_state['uploader_excel_ver']}"
     )
-    if archivo_excel is not None:
-        hojas_excel = obtener_hojas_excel(archivo_excel)
-        if not hojas_excel:
-            st.warning(f"⚠️ No se pudo leer el archivo Excel '{archivo_excel.name}'. Asegúrate de que sea un archivo .xlsx válido.")
-        else:
-            hoja_elegida = hojas_excel[0]
-            if len(hojas_excel) > 1:
-                hoja_elegida = st.selectbox(
-                    "El archivo Excel tiene varias pestañas. Selecciona el grado/sección:",
-                    hojas_excel,
-                    key="sel_hoja_excel"
-                )
-            nomina_leida = extraer_nomina_excel(archivo_excel, sheet_name=hoja_elegida)
-            if nomina_leida.strip():
-                st.session_state['lista_estudiantes_extraida'] = nomina_leida
-                st.session_state['archivo_excel_nombre'] = archivo_excel.name
-            else:
-                st.warning(f"⚠️ No se detectaron nombres de estudiantes en la hoja '{hoja_elegida}'.")
 
-    if st.session_state['lista_estudiantes_extraida'].strip():
-        lineas_est = st.session_state['lista_estudiantes_extraida'].splitlines()
-        col_est_info, col_est_btn = st.columns([4, 1])
-        with col_est_info:
-            st.success(
-                f"👩‍🎓 Nómina independiente activa ({len(lineas_est)} estudiantes cargados desde "
-                f"'{st.session_state['archivo_excel_nombre']}'). Se usará automáticamente en la Lista de Cotejo."
-            )
-        with col_est_btn:
-            if st.button("🗑️ Quitar lista", key="btn_limpiar_lista", use_container_width=True):
-                st.session_state['lista_estudiantes_extraida'] = ""
-                st.session_state['archivo_excel_nombre'] = ""
+    if archivos_excel:
+        ids_actuales = set()
+        for archivo_xl in archivos_excel:
+            hojas = obtener_hojas_excel(archivo_xl)
+            if not hojas:
+                st.warning(f"⚠️ No se pudo leer el archivo Excel '{archivo_xl.name}'. Verifica que sea un .xlsx válido.")
+                continue
+            for hoja in hojas:
+                item_id = f"{archivo_xl.name}::{hoja}"
+                ids_actuales.add(item_id)
+                if item_id not in st.session_state['listas_cargadas']:
+                    nomina_leida, cabecera_txt = extraer_nomina_excel_con_cabecera(archivo_xl, sheet_name=hoja)
+                    if nomina_leida.strip():
+                        aula_auto = detectar_aula_desde_texto(f"{archivo_xl.name} {hoja} {cabecera_txt}")
+                        st.session_state['listas_cargadas'][item_id] = {
+                            "archivo": archivo_xl.name,
+                            "hoja": hoja,
+                            "aula": aula_auto,
+                            "nomina": nomina_leida,
+                            "cantidad": len(nomina_leida.splitlines())
+                        }
+                    else:
+                        st.warning(f"⚠️ No se detectaron nombres en '{archivo_xl.name}' (Hoja: {hoja}).")
+        for existing_id in list(st.session_state['listas_cargadas'].keys()):
+            if existing_id not in ids_actuales:
+                del st.session_state['listas_cargadas'][existing_id]
+    else:
+        st.session_state['listas_cargadas'] = {}
+
+    if st.session_state['listas_cargadas']:
+        st.markdown("##### 🗂️ Listas cargadas y asignadas por Grado / Sección:")
+        for item_id, info in st.session_state['listas_cargadas'].items():
+            col_l1, col_l2, col_l3 = st.columns([2.2, 1.5, 1.3])
+            with col_l1:
+                st.markdown(
+                    f"**📄 {info['archivo']}** *(Hoja: {info['hoja']})* — **{info['cantidad']} estudiantes**"
+                )
+            with col_l2:
+                idx_aula = TODAS_LAS_AULAS.index(info['aula']) if info['aula'] in TODAS_LAS_AULAS else 0
+                nueva_aula = st.selectbox(
+                    "Grado y Sección:",
+                    TODAS_LAS_AULAS,
+                    index=idx_aula,
+                    key=f"asignar_aula_{item_id}",
+                    label_visibility="collapsed"
+                )
+                st.session_state['listas_cargadas'][item_id]['aula'] = nueva_aula
+            with col_l3:
+                if nueva_aula == grado_seccion:
+                    st.success("✅ En uso ahora")
+                else:
+                    st.info("⏳ En espera")
+
+        col_btn_clear, _ = st.columns([1.4, 3.6])
+        with col_btn_clear:
+            if st.button("🗑️ Limpiar todas las listas", key="btn_limpiar_listas", use_container_width=True):
+                st.session_state['listas_cargadas'] = {}
+                st.session_state['uploader_excel_ver'] += 1
                 st.rerun()
 
+# Selección automática de la lista según el Grado y Sección que se está trabajando
+listas_coincidentes = [
+    info for info in st.session_state['listas_cargadas'].values()
+    if info['aula'] == grado_seccion
+]
+
+if listas_coincidentes:
+    lista_activa_info = listas_coincidentes[0]
+    lista_estudiantes_extraida = lista_activa_info['nomina']
+    total_est_detectados = lista_activa_info['cantidad']
+    st.success(
+        f"👩‍🎓 **Lista vinculada automáticamente para {grado_seccion}:** "
+        f"{total_est_detectados} estudiantes cargados desde '{lista_activa_info['archivo']}' (Hoja: {lista_activa_info['hoja']})."
+    )
+    with st.expander(f"👀 Ver nómina activa de {grado_seccion} ({total_est_detectados} estudiantes)", expanded=False):
         st.text_area(
-            "Vista previa de estudiantes cargados:",
-            value=st.session_state['lista_estudiantes_extraida'],
-            height=105,
+            f"Estudiantes de {grado_seccion}:",
+            value=lista_estudiantes_extraida,
+            height=130,
             disabled=True
         )
+else:
+    lista_estudiantes_extraida = ""
+    total_est_detectados = 30
+    if st.session_state['listas_cargadas']:
+        st.info(
+            f"ℹ️ Tienes {len(st.session_state['listas_cargadas'])} lista(s) cargada(s), pero ninguna está asignada a **{grado_seccion}**. "
+            "Asígnala en el Padrón arriba o cambia el Grado/Sección; de lo contrario se usarán 30 filas en blanco."
+        )
 
-lista_estudiantes_extraida = st.session_state['lista_estudiantes_extraida']
-total_est_detectados = len(lista_estudiantes_extraida.splitlines()) if lista_estudiantes_extraida.strip() else 30
 contexto_unidad_extraido = ""
 contexto_libros_extraido = ""
 
@@ -1031,9 +1140,10 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with f4:
         cant_estudiantes_num = st.number_input(
             "Cantidad real de estudiantes:",
-            min_value=5,
-            max_value=60,
-            value=total_est_detectados
+            min_value=1,
+            max_value=500,
+            value=max(1, min(500, total_est_detectados)),
+            key=f"cant_est_{grado_seccion}_{total_est_detectados}"
         )
         cantidad_estudiantes_str = f"{cant_estudiantes_num} estudiantes"
 
