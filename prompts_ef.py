@@ -86,9 +86,9 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 | (Únicamente la competencia principal de esta sesión y sus capacidades, o articuladas en la sesión final) | (Desempeño completo del grado según CNEB, resaltando en **negrita** únicamente la parte precisada) | (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | (Actuación/producto del estudiante + Lista de cotejo / Escala de valoración / Rúbrica) |
 
 ### V. SECUENCIA DE SESIONES DE APRENDIZAJE
-Elabora un cuadro consolidado de 3 columnas con las {total_sesiones} sesiones en orden estricto:
-| Título de la Sesión (incluyendo duración) | Propósito de la Sesión (qué lograrán los estudiantes) | Gráfico / Esquema General de la Sesión (flujo visual de Inicio, organización de espacio/estaciones/cancha en Desarrollo y Cierre) |
-|---|---|---|
+Elabora un cuadro consolidado con las {total_sesiones} sesiones en orden estricto (1 al {total_sesiones}), manteniendo los mismos títulos de la Sección IV:
+| N.° | Título de la Sesión (incluyendo duración) | Propósito de la Sesión (qué lograrán los estudiantes) | Gráfico / Esquema General de la Sesión (flujo visual de Inicio, organización de espacio/estaciones/cancha en Desarrollo y Cierre) |
+|---|---|---|---|
 
 ### VI. MATERIALES Y RECURSOS
 - **1. Materiales a utilizar en las sesiones:** Material deportivo (conos, aros, balones, cuerdas, colchonetas), material de control/evaluación y kit de higiene/hidratación (agua, jabón, toalla, polo de cambio).
@@ -175,8 +175,8 @@ ESTRUCTURA OBLIGATORIA DEL PROYECTO:
 |---|---|---|---|---|
 
 ### VI. PLANIFICACIÓN CRONOLÓGICA DE LAS {total_sesiones} SESIONES
-| Denominación de la sesión | Propósito detallado de la sesión | Representación gráfica de la cancha/patio |
-|---|---|---|
+| N.° | Denominación de la sesión | Propósito detallado de la sesión | Representación gráfica de la cancha/patio |
+|---|---|---|---|
 
 ### VII. PRODUCTOS DEL PROYECTO
 - **Producto Práctico / Intangible:** [Descripción]
@@ -197,15 +197,35 @@ def obtener_prompt_sesion(
     duracion_sesion, tipo_motivacion, titulo_sesion, comps_str, cap_str,
     est_str, desemp_str, crit_str, evid_str, enfoque_str,
     mat_patio_str, mat_est_str, cantidad_estudiantes, cneb_datos_sesion_txt,
-    contexto_unidad_previa="", contexto_libros_ef="", lista_estudiantes_txt=""
+    contexto_unidad_previa="", contexto_libros_ef="", lista_estudiantes_txt="",
+    extracto_sesion_exacta="", tomar_de_unidad=True
 ):
     bloque_coherencia = ""
     if contexto_unidad_previa.strip():
-        bloque_coherencia = f"""
-🚨 CONTEXTO DE COHERENCIA OBLIGATORIA (EXTRAÍDO DE LA UNIDAD/PROYECTO SUBIDO POR EL DOCENTE):
-El docente ha cargado su planificación previa. DEBES respetar estrictamente la secuencia didáctica, el título asignado para la Sesión N.° {num_doc}, su competencia, desempeño precisado, criterios y continuidad respecto a las sesiones anteriores y posteriores:
+        bloque_extracto = ""
+        if extracto_sesion_exacta.strip():
+            bloque_extracto = f"""
+🎯 BLOQUE EXACTO ENCONTRADO PARA LA SESIÓN N.° {num_doc} EN LA UNIDAD/PROYECTO SUBIDO (USA ESTA SESIÓN Y NO OTRA):
 ---
-{contexto_unidad_previa}
+{extracto_sesion_exacta}
+---
+"""
+        regla_prioridad = (
+            "Si los parámetros generales indican una competencia por defecto distinta a la de la Sesión N.° "
+            f"{num_doc} en la Unidad subida, PREVALECE OBLIGATORIAMENTE la Competencia, Capacidad, Estándar, Desempeño Precisado, Criterios, Evidencia y Título de la Sesión N.° {num_doc} de la Unidad."
+            if tomar_de_unidad
+            else "Usa la Unidad subida como contexto de progresión didáctica respetando los ajustes manuales del docente."
+        )
+        bloque_coherencia = f"""
+🚨 CONTEXTO DE COHERENCIA OBLIGATORIA (PRIORIDAD ABSOLUTA #1):
+El docente ha cargado su Unidad/Proyecto previo y solicitó generar ESPECÍFICAMENTE la **SESIÓN N.° {num_doc}** (correspondiente al grado/sección {grado_seccion}).
+1. QUEDA TERMINANTEMENTE PROHIBIDO tomar la Sesión 1, Sesión 3 u otra sesión distinta a la **Sesión N.° {num_doc}**.
+2. {regla_prioridad}
+3. Respeta la continuidad respecto a las sesiones anteriores y posteriores de esa Unidad.
+{bloque_extracto}
+TEXTO COMPLETO DE REFERENCIA DE LA UNIDAD/PROYECTO SUBIDO:
+---
+{contexto_unidad_previa[:28000]}
 ---
 """
 
@@ -248,7 +268,7 @@ PARÁMETROS DE LA SESIÓN:
 - Docente de Educación Física: {docente}
 - Grado / Sección / Ciclo: {grado_seccion} ({ciclo_actual})
 - Cantidad exacta de estudiantes: {cantidad_estudiantes}
-- N.° de Sesión: {num_doc}
+- N.° de Sesión solicitado: {num_doc}
 - Título de la Sesión: "{titulo_sesion}"
 - Duración: {duracion_sesion}
 - Fecha: {fecha_sugerida}
@@ -269,7 +289,7 @@ PARÁMETROS DE LA SESIÓN:
 ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 
 # SESIÓN DE APRENDIZAJE DE EDUCACIÓN FÍSICA N.° {num_doc}
-## "[TÍTULO MOTIVADOR DE LA SESIÓN EN MAYÚSCULAS]"
+## "[TÍTULO EXACTO DE LA SESIÓN N.° {num_doc} EN MAYÚSCULAS]"
 
 ### I. DATOS INFORMATIVOS
 | DATOS INFORMATIVOS | DETALLE |
@@ -284,13 +304,13 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 | Fecha | {fecha_sugerida} |
 
 ### II. PROPÓSITOS DE APRENDIZAJE Y EVIDENCIAS
-> **ESTÁNDAR DE APRENDIZAJE CNEB ({ciclo_actual}):** [Coloca el texto 100% COMPLETO del estándar del ciclo correspondiente según el CNEB sin recortes ni "...", resaltando ÚNICAMENTE en **negrita** exclusivamente la parte que se moviliza en esta sesión].
+> **ESTÁNDAR DE APRENDIZAJE CNEB ({ciclo_actual}):** [Coloca el texto 100% COMPLETO del estándar del ciclo correspondiente a la competencia de la Sesión N.° {num_doc} sin recortes ni "...", resaltando ÚNICAMENTE en **negrita** exclusivamente la parte que se moviliza en esta sesión].
 
 | Competencia / Capacidades | Desempeño Precisado | Criterios de Evaluación | Evidencia | Instrumento |
 |---|---|---|---|---|
-| (Competencia y capacidades trabajadas) | (Desempeño completo del grado, resaltando en **negrita** la parte precisada del desempeño) | (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | (Evidencia de aprendizaje) | Lista de cotejo |
+| (Competencia y capacidades exactas de la Sesión N.° {num_doc}) | (Desempeño completo del grado, resaltando en **negrita** la parte precisada del desempeño) | (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | (Evidencia de aprendizaje) | Lista de cotejo |
 
-- **Propósito de la sesión:** [Redactado debajo de la tabla en lenguaje sencillo, cercano y motivador dirigido a los estudiantes].
+- **Propósito de la sesión:** [Redactado debajo de la tabla en lenguaje sencillo, cercano y motivador dirigido a los estudiantes, coherente con la Sesión N.° {num_doc}].
 
 ### III. ENFOQUES TRANSVERSALES
 | Enfoque Transversal | Valor(es) | Actitudes o acciones observables |
@@ -344,7 +364,7 @@ Debe contener **OBLIGATORIAMENTE 4 ACTIVIDADES PROGRESIVAS** (de lo simple a lo 
 - **Higiene e hidratación:** [Rutina guiada de hidratación consciente, lavado de manos con jabón, secado con toalla y cambio de polo].
 
 ### VI. INSTRUMENTO DE EVALUACIÓN: LISTA DE COTEJO
-- **Grado y Sección:** {grado_seccion} | **Fecha:** {fecha_sugerida} | **Competencia:** {comps_str}
+- **Grado y Sección:** {grado_seccion} | **Fecha:** {fecha_sugerida} | **Competencia:** (Competencia exacta de la Sesión N.° {num_doc})
 - **Leyenda de Criterios:** Criterio 1: [...] | Criterio 2: [...] | Criterio 3: [...]
 {instruccion_lista}
 
