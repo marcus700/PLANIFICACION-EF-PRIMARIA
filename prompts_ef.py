@@ -54,6 +54,7 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 ## "[TÍTULO MOTIVADOR DE LA UNIDAD ENFOCADO EN JUEGO, DEPORTE Y CORPOREIDAD]"
 
 ### I. DATOS INFORMATIVOS
+
 | DATOS INFORMATIVOS | DETALLE |
 |---|---|
 | Institución Educativa | {ie_nombre} |
@@ -70,6 +71,7 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 - Finaliza con **2 a 3 preguntas retadoras** motivadoras.
 
 ### III. ENFOQUES TRANSVERSALES
+
 | Enfoque Transversal | Valor(es) | Actitudes / Acciones Observables en Educación Física |
 |---|---|---|
 (Incluye 2 enfoques transversales pertinentes)
@@ -87,6 +89,7 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 
 ### V. SECUENCIA DE SESIONES DE APRENDIZAJE
 Elabora un cuadro consolidado con las {total_sesiones} sesiones en orden estricto (1 al {total_sesiones}), manteniendo los mismos títulos de la Sección IV:
+
 | N.° | Título de la Sesión (incluyendo duración) | Propósito de la Sesión (qué lograrán los estudiantes) | Gráfico / Esquema General de la Sesión (flujo visual de Inicio, organización de espacio/estaciones/cancha en Desarrollo y Cierre) |
 |---|---|---|---|
 
@@ -145,6 +148,7 @@ ESTRUCTURA OBLIGATORIA DEL PROYECTO:
 ## "[TÍTULO CREATIVO DEL PROYECTO DEPORTIVO / LÚDICO]"
 
 ### I. DATOS INFORMATIVOS
+
 | DATOS INFORMATIVOS | DETALLE |
 |---|---|
 | DRE / UGEL | {dre_ugel} |
@@ -159,11 +163,13 @@ ESTRUCTURA OBLIGATORIA DEL PROYECTO:
 (Contexto real, Problema motriz/saludable, Reto con 3 preguntas y Propósito del proyecto)
 
 ### III. ENFOQUES TRANSVERSALES
+
 | Enfoque Transversal | Valor(es) | Actitudes / Acciones Observables en Educación Física |
 |---|---|---|
 (Incluye 2 enfoques transversales pertinentes)
 
 ### IV. NEGOCIACIÓN Y PLANIFICACIÓN CON LOS ESTUDIANTES
+
 | ¿Qué queremos hacer? | ¿Cómo lo haremos? | ¿Qué necesitamos? | ¿Cómo nos daremos cuenta de que lo logramos? |
 |---|---|---|---|
 
@@ -175,6 +181,7 @@ ESTRUCTURA OBLIGATORIA DEL PROYECTO:
 |---|---|---|---|---|
 
 ### VI. PLANIFICACIÓN CRONOLÓGICA DE LAS {total_sesiones} SESIONES
+
 | N.° | Denominación de la sesión | Propósito detallado de la sesión | Representación gráfica de la cancha/patio |
 |---|---|---|---|
 
@@ -198,7 +205,7 @@ def obtener_prompt_sesion(
     est_str, desemp_str, crit_str, evid_str, enfoque_str,
     mat_patio_str, mat_est_str, cantidad_estudiantes, cneb_datos_sesion_txt,
     contexto_unidad_previa="", contexto_libros_ef="", lista_estudiantes_txt="",
-    extracto_sesion_exacta="", tomar_de_unidad=True
+    extracto_sesion_exacta="", tomar_de_unidad=True, detalle_motivacion=""
 ):
     bloque_coherencia = ""
     if contexto_unidad_previa.strip():
@@ -239,10 +246,12 @@ Utiliza los fundamentos, juegos motores, dinámicas predeportivas y enfoques mod
 ---
 """
 
+    nota_motivacion = f" (Tema/Idea solicitada por el docente: {detalle_motivacion.strip()})" if detalle_motivacion.strip() else ""
+
     if lista_estudiantes_txt.strip():
         instruccion_lista = (
             f"Incluye EXACTAMENTE la siguiente nómina oficial de estudiantes extraída del padrón del docente, "
-            f"en una tabla con columnas: `| N.° | Apellidos y Nombres | Criterio 1 (L / EP / I) | Criterio 2 (L / EP / I) | Criterio 3 (L / EP / I) | Observaciones |`:\n"
+            f"en una tabla con columnas: `| N.° | Apellidos y Nombres | Criterio 1 (L / EP / I) | Criterio 2 (L / EP / I) | Criterio 3 (L / EP / I) | Observaciones |`:\n\n"
             f"{lista_estudiantes_txt}"
         )
     else:
@@ -272,7 +281,7 @@ PARÁMETROS DE LA SESIÓN:
 - Título de la Sesión: "{titulo_sesion}"
 - Duración: {duracion_sesion}
 - Fecha: {fecha_sugerida}
-- Tipo de Motivación elegida: {tipo_motivacion}
+- Tipo de Motivación elegida: {tipo_motivacion}{nota_motivacion}
 - Competencia(s) a trabajar: {comps_str}
 - Capacidades:
 {cap_str}
@@ -292,6 +301,7 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 ## "[TÍTULO EXACTO DE LA SESIÓN N.° {num_doc} EN MAYÚSCULAS]"
 
 ### I. DATOS INFORMATIVOS
+
 | DATOS INFORMATIVOS | DETALLE |
 |---|---|
 | Institución Educativa | {ie_nombre} |
@@ -300,6 +310,7 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 | Área Curricular | Educación Física |
 | Nivel / Ciclo / Grado y Sección | Educación Primaria / {ciclo_actual} / {grado_seccion} |
 | Cantidad de Estudiantes | {cantidad_estudiantes} |
+| Tipo de Motivación | {tipo_motivacion} |
 | Duración | {duracion_sesion} |
 | Fecha | {fecha_sugerida} |
 
@@ -313,11 +324,13 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 - **Propósito de la sesión:** [Redactado debajo de la tabla en lenguaje sencillo, cercano y motivador dirigido a los estudiantes, coherente con la Sesión N.° {num_doc}].
 
 ### III. ENFOQUES TRANSVERSALES
+
 | Enfoque Transversal | Valor(es) | Actitudes o acciones observables |
 |---|---|---|
 (Basado en: {enfoque_str})
 
 ### IV. PREPARACIÓN DE LA SESIÓN
+
 | ¿Qué necesitamos hacer antes de la sesión? | ¿Qué recursos o materiales se utilizarán? |
 |---|---|
 | (Acciones previas del docente, demarcación de cancha/patio y dosificación para {cantidad_estudiantes}) | ({mat_patio_str} / {mat_est_str}) |
@@ -327,12 +340,14 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 #### INICIO (Aprox. 20 min)
 Redactado en **PRIMERA PERSONA DEL PLURAL Y TIEMPO PRESENTE**:
 - **Saludo y bienvenida:** [Saludo cordial en el patio].
-- **Motivación ({tipo_motivacion}):** Presenta la motivación en una tabla de 2 columnas para que el recuadro de la imagen quede **A UN LADO, NO DEBAJO**:
-| Desarrollo de la Motivación ({tipo_motivacion}) | Recuadro para Ilustración / Afiche |
-|---|---|
-| [Narración detallada de cómo presentamos dinámica física inicial a los estudiantes,el afiche/imagen educativa, historia] | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE]:** [Descripción visual detallada para la imagen/afiche motivador con docente varón de Ed. Física y niños/as con uniforme escolar peruano] |
 
-- **Saberes previos:** [Formulamos preguntas directas a partir de lo que los estudiantes observan en la imagen o dinámica de motivación].
+**CUADRO DE MOTIVACIÓN INICIAL (OBLIGATORIO MOSTRARLO EN TABLA):**
+
+| Tipo de Motivación: {tipo_motivacion} | Recuadro para Ilustración / Afiche |
+|---|---|
+| **Estrategia aplicada ({tipo_motivacion}):** [Si eligió "afiche / imagen educativa": describe qué muestra la lámina/afiche y cómo la presentamos. Si eligió "dinámica física inicial": detalla el nombre de la dinámica rompehielo, organización para {cantidad_estudiantes}, reglas y ejecución paso a paso. Si eligió "historia": redacta el relato breve completo que narramos a los niños]{nota_motivacion} | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE]:** [Descripción visual detallada para la imagen/afiche motivador con docente varón de Ed. Física y niños/as con uniforme escolar peruano acorde a esta motivación] |
+
+- **Saberes previos:** [Formulamos preguntas directas a partir de lo que los estudiantes observan o vivencian en el cuadro de motivación].
 - **Conflicto cognitivo:** [Pregunta desafiante o reto motriz inicial].
 - **Propósito de la sesión y criterios:** [Comunicamos qué aprenderemos y cómo los evaluaremos].
 - **Acuerdos de convivencia:** [2 a 3 acuerdos de respeto y seguridad].
@@ -366,9 +381,11 @@ Debe contener **OBLIGATORIAMENTE 4 ACTIVIDADES PROGRESIVAS** (de lo simple a lo 
 ### VI. INSTRUMENTO DE EVALUACIÓN: LISTA DE COTEJO
 - **Grado y Sección:** {grado_seccion} | **Fecha:** {fecha_sugerida} | **Competencia:** (Competencia exacta de la Sesión N.° {num_doc})
 - **Leyenda de Criterios:** Criterio 1: [...] | Criterio 2: [...] | Criterio 3: [...]
+
 {instruccion_lista}
 
 ---
+
 | V.° B.° DIRECTORA | DOCENTE DEL ÁREA |
 |---|---|
 | ______________________________<br>**{director}**<br>Directora de la I.E. | ______________________________<br>**{docente}**<br>Profesor(a) de Educación Física |
