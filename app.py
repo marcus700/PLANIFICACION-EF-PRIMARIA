@@ -114,6 +114,7 @@ def detectar_aula_desde_texto(texto: str) -> str:
 
 
 def extraer_texto_docx(archivo_subido) -> str:
+    """Lee párrafos y tablas en el orden exacto en que aparecen en el documento Word."""
     try:
         if hasattr(archivo_subido, "seek"):
             archivo_subido.seek(0)
@@ -121,14 +122,18 @@ def extraer_texto_docx(archivo_subido) -> str:
         if not data:
             return ""
         doc = docx.Document(io.BytesIO(data))
+        mapa_p = {p._p: p for p in doc.paragraphs}
+        mapa_t = {t._tbl: t for t in doc.tables}
         contenido = []
-        for p in doc.paragraphs:
-            if p.text.strip():
-                contenido.append(p.text.strip())
-        for tabla in doc.tables:
-            for fila in tabla.rows:
-                celdas = [c.text.strip().replace("\n", " ") for c in fila.cells]
-                contenido.append(" | ".join(celdas))
+        for child in doc.element.body:
+            if child in mapa_p:
+                txt = mapa_p[child].text.strip()
+                if txt:
+                    contenido.append(txt)
+            elif child in mapa_t:
+                for fila in mapa_t[child].rows:
+                    celdas = [c.text.strip().replace("\n", " ") for c in fila.cells]
+                    contenido.append(" | ".join(celdas))
         return "\n".join(contenido)
     except Exception:
         return ""
@@ -159,6 +164,51 @@ def extraer_texto_pdf(archivo_subido, max_paginas=20) -> str:
         return "\n".join(texto)
     except Exception:
         return ""
+
+
+def extraer_sesion_de_unidad(texto_unidad: str, num_doc: str) -> str:
+    """Extrae exactamente los bloques y filas de tabla correspondientes a la Sesión N.° X."""
+    if not texto_unidad.strip():
+        return ""
+    m_num = re.search(r'\d+', str(num_doc))
+    if not m_num:
+        return ""
+    n_int = int(m_num.group(0))
+
+    fragmentos = []
+
+    # 1. Buscar bloques encabezados por "SESIÓN N.° X" / "ACTIVIDAD X"
+    pat_inicio = re.compile(
+        rf'(?im)^[📌➤•\-\#\s\*]*(?:SESI[ÓO]N(?:\s+DE\s+APRENDIZAJE)?|ACTIVIDAD)\s*(?:N\.?[°º]?|#)?\s*0?{n_int}\b.*$'
+    )
+    pat_siguiente = re.compile(
+        r'(?im)^[📌➤•\-\#\s\*]*(?:(?:SESI[ÓO]N(?:\s+DE\s+APRENDIZAJE)?|ACTIVIDAD)\s*(?:N\.?[°º]?|#)?\s*\d+\b|(?:V|VI|VII|VIII|IX|X)\.\s+[A-ZÁÉÍÓÚÑ])'
+    )
+
+    for match in pat_inicio.finditer(texto_unidad):
+        start_pos = match.start()
+        next_match = pat_siguiente.search(texto_unidad, pos=match.end() + 1)
+        end_pos = next_match.start() if next_match else min(len(texto_unidad), start_pos + 2500)
+        bloque = texto_unidad[start_pos:end_pos].strip()
+        if bloque and bloque not in fragmentos:
+            fragmentos.append(bloque[:2500])
+
+    # 2. Buscar filas de tablas que correspondan exactamente a esa sesión
+    pat_celda = re.compile(
+        rf'(?i)^(?:SESI[ÓO]N\s*(?:N\.?[°º]?)?\s*|ACTIVIDAD\s*(?:N\.?[°º]?)?\s*|S\s*)?0?{n_int}(?!\s*(?:er|do|to|°|º)\s*grado)(?:\b|:|\s*-|\s*\()'
+    )
+    filas_encontradas = []
+    for linea in texto_unidad.splitlines():
+        if "|" in linea:
+            celdas = [c.strip() for c in linea.split("|") if c.strip()]
+            if any(pat_celda.search(celda) for celda in celdas[:2]):
+                if linea.strip() not in filas_encontradas:
+                    filas_encontradas.append(linea.strip())
+
+    if filas_encontradas:
+        fragmentos.append("FILAS ENCONTRADAS EN TABLAS:\n" + "\n".join(filas_encontradas))
+
+    return "\n\n".join(fragmentos).strip()
 
 
 def leer_biblioteca_local(carpeta="biblioteca_ef", max_paginas_por_libro=10) -> str:
@@ -249,7 +299,6 @@ st.markdown('''
         opacity: 0 !important;
     }
 
-    /* Fondo y tipografía sofisticada global (sin alterar íconos de Streamlit) */
     html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"] {
         background: linear-gradient(180deg, #F4F7FC 0%, #EEF2FF 100%) !important;
         color: #0F172A !important;
@@ -261,7 +310,6 @@ st.markdown('''
         max-width: 1220px !important;
     }
 
-    /* Tarjeta de cabecera principal */
     .hero-card {
         background: linear-gradient(135deg, #1E1B4B 0%, #1E3A8A 55%, #0F766E 100%);
         padding: 1.6rem 2rem;
@@ -289,7 +337,6 @@ st.markdown('''
         margin: 0;
     }
 
-    /* Títulos de sección sofisticados */
     [data-testid="stMain"] h1,
     [data-testid="stMain"] h2,
     [data-testid="stMain"] h3,
@@ -300,7 +347,6 @@ st.markdown('''
         letter-spacing: -0.2px;
     }
 
-    /* Barra lateral elegante */
     [data-testid="stSidebar"], [data-testid="stSidebarContent"] {
         background: linear-gradient(180deg, #EEF2FF 0%, #E0E7FF 100%) !important;
         color: #0F172A !important;
@@ -316,7 +362,6 @@ st.markdown('''
         font-weight: 700 !important;
     }
 
-    /* Etiquetas de todos los campos */
     [data-testid="stWidgetLabel"],
     [data-testid="stWidgetLabel"] p,
     [data-testid="stWidgetLabel"] span,
@@ -331,7 +376,6 @@ st.markdown('''
         font-weight: 700 !important;
     }
 
-    /* Ventanas desplegables (Expanders) con estilo tarjeta moderna */
     [data-testid="stExpander"] {
         background-color: #FFFFFF !important;
         border: 1.5px solid #C7D2FE !important;
@@ -359,7 +403,6 @@ st.markdown('''
         color: #1E3A8A !important;
     }
 
-    /* Cajas de subida de archivos */
     [data-testid="stFileUploaderDropzone"] {
         background-color: #F8FAFC !important;
         border: 2px dashed #6366F1 !important;
@@ -402,7 +445,6 @@ st.markdown('''
         color: #4338CA !important;
     }
 
-    /* Campos de entrada y selectores */
     .stTextInput input, .stTextArea textarea, .stNumberInput input,
     .stSelectbox [data-baseweb="select"],
     .stMultiSelect [data-baseweb="select"] {
@@ -440,7 +482,6 @@ st.markdown('''
         color: #4F46E5 !important;
     }
 
-    /* Botones vibrantes y coloridos */
     div.stButton > button {
         background: linear-gradient(135deg, #F59E0B 0%, #EA580C 50%, #DC2626 100%) !important;
         border: none !important;
@@ -750,7 +791,6 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     lang.set(qn('w:eastAsia'), 'es-PE')
     lang.set(qn('w:bidi'), 'es-PE')
 
-    # Paleta pastel llamativa y moderna: azul eléctrico, naranja vibrante, verde esmeralda y morado
     AFICHE_THEMES = [
         {"header": "1D4ED8", "text": RGBColor(255, 255, 255), "alt": "EFF6FF", "border": "93C5FD"},
         {"header": "EA580C", "text": RGBColor(255, 255, 255), "alt": "FFF7ED", "border": "FDBA74"},
@@ -760,7 +800,6 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     table_count = 0
 
     for section in doc.sections:
-        # Márgenes: izquierdo 2 cm, derecho 1 cm, superior e inferior 1.5 cm en A4
         section.top_margin = Cm(1.5)
         section.bottom_margin = Cm(1.5)
         section.left_margin = Cm(2.0)
@@ -1049,7 +1088,6 @@ with st.expander("📋 PADRÓN INDEPENDIENTE DE ESTUDIANTES (Carga varias listas
                 st.session_state['uploader_excel_ver'] += 1
                 st.rerun()
 
-# Selección automática de la lista según el Grado y Sección que se está trabajando
 listas_coincidentes = [
     info for info in st.session_state['listas_cargadas'].values()
     if info['aula'] == grado_seccion
@@ -1081,6 +1119,8 @@ else:
 
 contexto_unidad_extraido = ""
 contexto_libros_extraido = ""
+extracto_sesion_exacta = ""
+tomar_de_unidad = True
 
 if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with st.expander("🔗 1. VENTANA DE COHERENCIA: Cargar Unidad o Proyecto previo (Recomendado)", expanded=True):
@@ -1093,11 +1133,11 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
             if archivo_unidad_previa.name.lower().endswith(".docx"):
                 contexto_unidad_extraido = extraer_texto_docx(archivo_unidad_previa)
             else:
-                contexto_unidad_extraido = extraer_texto_pdf(archivo_unidad_previa, max_paginas=25)
+                contexto_unidad_extraido = extraer_texto_pdf(archivo_unidad_previa, max_paginas=60)
             if contexto_unidad_extraido.strip():
                 st.success(
                     f"✅ Unidad/Proyecto vinculado: {archivo_unidad_previa.name} "
-                    f"({len(contexto_unidad_extraido)} caracteres analizados para mantener secuencia)."
+                    f"({len(contexto_unidad_extraido)} caracteres analizados en orden exacto)."
                 )
             else:
                 st.warning(
@@ -1147,6 +1187,26 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
         )
         cantidad_estudiantes_str = f"{cant_estudiantes_num} estudiantes"
 
+    if contexto_unidad_extraido.strip():
+        extracto_sesion_exacta = extraer_sesion_de_unidad(contexto_unidad_extraido, num_doc)
+        tomar_de_unidad = st.checkbox(
+            f"✅ Priorizar Título, Competencia, Desempeño y Criterios exactamente como están en la Sesión N.° {num_doc} de la Unidad subida",
+            value=True
+        )
+        if extracto_sesion_exacta.strip():
+            with st.expander(f"🎯 Sesión N.° {num_doc} detectada automáticamente en tu Unidad (haz clic para verificar)", expanded=True):
+                st.text_area(
+                    f"Contenido extraído para la Sesión N.° {num_doc}:",
+                    value=extracto_sesion_exacta,
+                    height=130,
+                    disabled=True
+                )
+        else:
+            st.warning(
+                f"⚠️ No se encontró un encabezado o fila explícita con 'Sesión {num_doc}' en el archivo subido; "
+                "la IA revisará todo el texto de la Unidad buscando esa sesión."
+            )
+
     st.markdown("##### 📌 Configuración Pedagógica de la Sesión")
     titulo_sesion_input = st.text_input(
         "Título de la Actividad / Sesión de Clase (Si subiste Unidad, déjalo vacío para usar el título exacto de la Unidad):",
@@ -1157,7 +1217,7 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     col_s1, col_s2 = st.columns(2)
     with col_s1:
         comps_seleccionadas = st.multiselect(
-            "Competencia(s) a Trabajar:",
+            "Competencia(s) a Trabajar (Si priorizas Unidad subida, la Unidad manda):",
             list(CAPACIDADES_CNEB.keys()),
             default=["Se desenvuelve de manera autónoma a través de su motricidad"]
         )
@@ -1291,35 +1351,43 @@ def construir_cneb_datos_completo() -> str:
 
 
 def construir_prompt_sesion() -> str:
-    comps_str = ", ".join(comps_seleccionadas) if comps_seleccionadas else "Se desenvuelve de manera autónoma a través de su motricidad"
-    cneb_datos_sesion_txt = ""
-    for comp in comps_seleccionadas:
-        if comp in CNEB_PRIMARIA:
-            est_oficial = CNEB_PRIMARIA[comp]["estandares"].get(ciclo_actual, "")
-            des_oficiales = CNEB_PRIMARIA[comp]["desempenos"].get(grado_normalizado_cneb, [])
-            cneb_datos_sesion_txt += f"\n\n--- COMPETENCIA: {comp} ---"
-            cneb_datos_sesion_txt += f"\nESTÁNDAR OFICIAL COMPLETO ({ciclo_actual}):\n{est_oficial}"
-            cneb_datos_sesion_txt += f"\nDESEMPEÑOS OFICIALES ({grado_normalizado_cneb}):\n" + "\n".join(des_oficiales)
+    usar_unidad_prioridad = bool(contexto_unidad_extraido.strip() and tomar_de_unidad)
 
-    cap_str = (
-        "\n".join([f"- {c}" for c in capacidades_seleccionadas])
-        if capacidades_seleccionadas
-        else "Generar automáticamente según la(s) competencia(s) elegida(s)"
-    )
+    if usar_unidad_prioridad:
+        # Enviar las 3 competencias oficiales para que Gemini use exactamente la competencia que indica la Sesión N.° X en la Unidad
+        cneb_datos_sesion_txt = construir_cneb_datos_completo()
+        comps_str = f"USAR EXACTAMENTE LA COMPETENCIA DE LA SESIÓN N.° {num_doc} EN LA UNIDAD/PROYECTO SUBIDO"
+        cap_str = f"USAR EXACTAMENTE LAS CAPACIDADES DE LA SESIÓN N.° {num_doc} EN LA UNIDAD/PROYECTO SUBIDO"
+    else:
+        comps_str = ", ".join(comps_seleccionadas) if comps_seleccionadas else "Se desenvuelve de manera autónoma a través de su motricidad"
+        cneb_datos_sesion_txt = ""
+        for comp in comps_seleccionadas:
+            if comp in CNEB_PRIMARIA:
+                est_oficial = CNEB_PRIMARIA[comp]["estandares"].get(ciclo_actual, "")
+                des_oficiales = CNEB_PRIMARIA[comp]["desempenos"].get(grado_normalizado_cneb, [])
+                cneb_datos_sesion_txt += f"\n\n--- COMPETENCIA: {comp} ---"
+                cneb_datos_sesion_txt += f"\nESTÁNDAR OFICIAL COMPLETO ({ciclo_actual}):\n{est_oficial}"
+                cneb_datos_sesion_txt += f"\nDESEMPEÑOS OFICIALES ({grado_normalizado_cneb}):\n" + "\n".join(des_oficiales)
+        cap_str = (
+            "\n".join([f"- {c}" for c in capacidades_seleccionadas])
+            if capacidades_seleccionadas
+            else "Generar automáticamente según la(s) competencia(s) elegida(s)"
+        )
+
     est_str = (
         estandar_custom.strip()
         if estandar_custom.strip()
-        else f"Transcribir 100% COMPLETO el Estándar Oficial de la Unidad o del {ciclo_actual} en cneb_datos.py (resaltando ÚNICAMENTE en **negrita** la parte movilizada en esta sesión)."
+        else f"Transcribir 100% COMPLETO el Estándar Oficial de la Sesión N.° {num_doc} en la Unidad subida (o del {ciclo_actual} en cneb_datos.py), resaltando ÚNICAMENTE en **negrita** la parte movilizada en esta sesión."
     )
     desemp_str = (
         desempeno_custom.strip()
         if desempeno_custom.strip()
-        else f"Tomar el Desempeño Precisado de la Sesión N.° {num_doc} en la Unidad subida (o transcribir el desempeño de {grado_normalizado_cneb} resaltando en **negrita** la parte precisada)."
+        else f"Copiar exactamente el Desempeño Precisado de la Sesión N.° {num_doc} en la Unidad subida (o transcribir el desempeño de {grado_normalizado_cneb} resaltando en **negrita** la parte precisada)."
     )
     crit_str = (
         criterios_custom.strip()
         if criterios_custom.strip()
-        else f"Tomar los 3 Criterios de Evaluación de la Sesión N.° {num_doc} de la Unidad subida (o formular 3 criterios observables y medibles integrados sin etiquetas)."
+        else f"Copiar los 3 Criterios de Evaluación de la Sesión N.° {num_doc} de la Unidad subida (o formular 3 criterios observables y medibles integrados sin etiquetas)."
     )
     evid_str = (
         evidencia_custom.strip()
@@ -1355,6 +1423,8 @@ def construir_prompt_sesion() -> str:
         contexto_unidad_previa=contexto_unidad_extraido,
         contexto_libros_ef=contexto_libros_extraido,
         lista_estudiantes_txt=lista_estudiantes_extraida,
+        extracto_sesion_exacta=extracto_sesion_exacta,
+        tomar_de_unidad=tomar_de_unidad,
     )
 
 
@@ -1411,6 +1481,7 @@ if st.button(f"✨ Generar {tipo_documento}", use_container_width=True):
             sys_inst = '''Eres un Especialista Curricular del MINEDU Perú dedicado exclusivamente al área de Educación Física. Generas documentos pedagógicos completos en Markdown alineados estrictamente al CNEB.
 REGLA ABSOLUTA DE FORMATO DE VIÑETAS: Para viñetas utiliza únicamente el guion ("- ") seguido del texto en negrita con doble asterisco ("**Título:** detalle"). Queda terminantemente PROHIBIDO usar asteriscos duplicados como "* *" o dejar asteriscos flotantes.
 REGLA ABSOLUTA SOBRE ESTÁNDARES Y DESEMPEÑOS: Los Estándares de Aprendizaje del CNEB y los Desempeños del grado NUNCA deben resumirse, recortarse ni acortarse con "...". Deben transcribirse ÍNTEGRAMENTE palabra por palabra, resaltando ÚNICAMENTE en **negrita** la parte exacta que se moviliza/precisa en cada sesión (prohibido poner todo el estándar en negrita).
+REGLA ABSOLUTA DE COHERENCIA CON UNIDAD PREVIA: Si el docente subió una Unidad/Proyecto y pidió la Sesión N.° X, respeta exactamente esa Sesión N.° X (su título, competencia, desempeño, criterios y propósito) sin confundirla con otra sesión.
 REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar o dejar incompletos los documentos al final. Concluye obligatoriamente todas las sesiones y la sección final de cierre formal con el espacio para firmas correspondientes.'''
 
             with st.spinner(f"⚽ Google Gemini está redactando tu {tipo_documento} para {grado_seccion}..."):
