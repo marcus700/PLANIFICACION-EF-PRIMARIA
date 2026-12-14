@@ -1123,6 +1123,7 @@ contexto_unidad_extraido = ""
 contexto_libros_extraido = ""
 extracto_sesion_exacta = ""
 tomar_de_unidad = True
+detalle_motivacion = ""
 
 if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with st.expander("🔗 1. VENTANA DE COHERENCIA: Cargar Unidad o Proyecto previo (Recomendado)", expanded=True):
@@ -1247,6 +1248,25 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
             "Tipo de Motivación para el Inicio de la Clase:",
             ["A través de un afiche / imagen educativa", "A través de una dinámica física inicial", "A través de una historia"],
             index=0
+        )
+        desc_motivacion_map = {
+            "A través de un afiche / imagen educativa": "🖼️ Se generará un cuadro con la escena del afiche educativo, las preguntas de observación y el espacio lateral para la ilustración.",
+            "A través de una dinámica física inicial": "🤸 Se generará un cuadro con una dinámica lúdica rompehielo paso a paso (dosificada al total de alumnos) y su ilustración lateral.",
+            "A través de una historia": "📖 Se generará un cuadro con un relato breve motivador narrado a los niños, conectado con el reto motor y su ilustración lateral."
+        }
+        st.markdown(
+            f'''
+            <div style="background: linear-gradient(135deg, #EFF6FF 0%, #EEF2FF 100%); border: 1.5px solid #6366F1; border-left: 6px solid #4F46E5; border-radius: 10px; padding: 10px 14px; margin: 4px 0 10px 0;">
+                <div style="font-weight: 800; color: #1E1B4B; font-size: 0.95rem;">🎯 Cuadro de Motivación Elegida: {tipo_motivacion}</div>
+                <div style="color: #334155; font-size: 0.86rem; margin-top: 3px;">{desc_motivacion_map.get(tipo_motivacion, "")}</div>
+            </div>
+            ''',
+            unsafe_allow_html=True
+        )
+        detalle_motivacion = st.text_input(
+            "Tema o idea específica para la motivación (Opcional):",
+            value="",
+            placeholder="Ej. Cuento del viaje por la selva / Juego 'El semáforo'"
         )
         enfoques_sel = st.multiselect(
             "Enfoque(s) Transversal(es):",
@@ -1446,6 +1466,7 @@ def construir_prompt_sesion() -> str:
             "lista_estudiantes_txt": lista_estudiantes_extraida,
             "extracto_sesion_exacta": extracto_sesion_exacta,
             "tomar_de_unidad": tomar_de_unidad,
+            "detalle_motivacion": detalle_motivacion,
         }
     )
 
