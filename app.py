@@ -1,3 +1,5 @@
+import importlib
+import inspect
 import io
 import os
 import re
@@ -15,11 +17,7 @@ import pypdf
 import streamlit as st
 
 from cneb_datos import CNEB_PRIMARIA, obtener_ciclo_primaria
-from prompts_ef import (
-    obtener_prompt_proyecto,
-    obtener_prompt_sesion,
-    obtener_prompt_unidad,
-)
+import prompts_ef
 
 CAPACIDADES_CNEB = {
     "Se desenvuelve de manera autónoma a través de su motricidad": [
@@ -52,6 +50,12 @@ GRADOS_OPCIONES = [
 ]
 SECCIONES_OPCIONES = ["A", "B", "C", "D", "E", "Única"]
 TODAS_LAS_AULAS = [f"{g} {s}" for g in GRADOS_OPCIONES for s in SECCIONES_OPCIONES]
+
+
+def llamar_funcion_segura(fn, kwargs_dict: dict) -> str:
+    params_validos = inspect.signature(fn).parameters
+    kwargs_filtrados = {k: v for k, v in kwargs_dict.items() if k in params_validos}
+    return fn(**kwargs_filtrados)
 
 
 def normalizar_grado_cneb(grado_str: str) -> str:
@@ -177,7 +181,6 @@ def extraer_sesion_de_unidad(texto_unidad: str, num_doc: str) -> str:
 
     fragmentos = []
 
-    # 1. Buscar bloques encabezados por "SESIÓN N.° X" / "ACTIVIDAD X"
     pat_inicio = re.compile(
         rf'(?im)^[📌➤•\-\#\s\*]*(?:SESI[ÓO]N(?:\s+DE\s+APRENDIZAJE)?|ACTIVIDAD)\s*(?:N\.?[°º]?|#)?\s*0?{n_int}\b.*$'
     )
@@ -193,7 +196,6 @@ def extraer_sesion_de_unidad(texto_unidad: str, num_doc: str) -> str:
         if bloque and bloque not in fragmentos:
             fragmentos.append(bloque[:2500])
 
-    # 2. Buscar filas de tablas que correspondan exactamente a esa sesión
     pat_celda = re.compile(
         rf'(?i)^(?:SESI[ÓO]N\s*(?:N\.?[°º]?)?\s*|ACTIVIDAD\s*(?:N\.?[°º]?)?\s*|S\s*)?0?{n_int}(?!\s*(?:er|do|to|°|º)\s*grado)(?:\b|:|\s*-|\s*\()'
     )
@@ -459,13 +461,13 @@ st.markdown('''
         color: #0F172A !important;
     }
     [data-baseweb="tag"] {
-        background-color: #E0E7FF !important;
-        border: 1px solid #818CF8 !important;
+        background-color: #4F46E5 !important;
+        border: 1px solid #4338CA !important;
         border-radius: 8px !important;
     }
     [data-baseweb="tag"] span, [data-baseweb="tag"] svg {
-        color: #312E81 !important;
-        fill: #312E81 !important;
+        color: #FFFFFF !important;
+        fill: #FFFFFF !important;
         font-weight: 600 !important;
     }
     [data-baseweb="popover"], [role="listbox"], [role="listbox"] li {
@@ -1351,10 +1353,12 @@ def construir_cneb_datos_completo() -> str:
 
 
 def construir_prompt_sesion() -> str:
+    importlib.reload(prompts_ef)
+    params_sesion = inspect.signature(prompts_ef.obtener_prompt_sesion).parameters
+
     usar_unidad_prioridad = bool(contexto_unidad_extraido.strip() and tomar_de_unidad)
 
     if usar_unidad_prioridad:
-        # Enviar las 3 competencias oficiales para que Gemini use exactamente la competencia que indica la Sesión N.° X en la Unidad
         cneb_datos_sesion_txt = construir_cneb_datos_completo()
         comps_str = f"USAR EXACTAMENTE LA COMPETENCIA DE LA SESIÓN N.° {num_doc} EN LA UNIDAD/PROYECTO SUBIDO"
         cap_str = f"USAR EXACTAMENTE LAS CAPACIDADES DE LA SESIÓN N.° {num_doc} EN LA UNIDAD/PROYECTO SUBIDO"
@@ -1398,33 +1402,51 @@ def construir_prompt_sesion() -> str:
     mat_patio_str = materiales_patio.strip() if materiales_patio.strip() else "20 conos, 25 aros, 15 balones, 1 silbato."
     mat_est_str = materiales_estudiante.strip() if materiales_estudiante.strip() else "Botella de agua personal, toalla de mano, jabón, polo de cambio."
 
-    return obtener_prompt_sesion(
-        num_doc=num_doc,
-        ciclo_actual=ciclo_actual,
-        grado_seccion=grado_seccion,
-        ie_nombre=ie_nombre,
-        director=director,
-        docente=docente,
-        fecha_sugerida=fecha_sugerida,
-        duracion_sesion=duracion_sesion,
-        tipo_motivacion=tipo_motivacion,
-        titulo_sesion=problema_contexto,
-        comps_str=comps_str,
-        cap_str=cap_str,
-        est_str=est_str,
-        desemp_str=desemp_str,
-        crit_str=crit_str,
-        evid_str=evid_str,
-        enfoque_str=enfoque_str,
-        mat_patio_str=mat_patio_str,
-        mat_est_str=mat_est_str,
-        cantidad_estudiantes=cantidad_estudiantes_str,
-        cneb_datos_sesion_txt=cneb_datos_sesion_txt,
-        contexto_unidad_previa=contexto_unidad_extraido,
-        contexto_libros_ef=contexto_libros_extraido,
-        lista_estudiantes_txt=lista_estudiantes_extraida,
-        extracto_sesion_exacta=extracto_sesion_exacta,
-        tomar_de_unidad=tomar_de_unidad,
+    contexto_unidad_final = contexto_unidad_extraido
+    if contexto_unidad_extraido.strip() and "extracto_sesion_exacta" not in params_sesion:
+        bloque_extra = ""
+        if extracto_sesion_exacta.strip():
+            bloque_extra = (
+                f"🎯 BLOQUE EXACTO DE LA SESIÓN N.° {num_doc} (USA ESTA SESIÓN Y NO OTRA):\n"
+                f"{extracto_sesion_exacta}\n\n"
+            )
+        contexto_unidad_final = (
+            f"🚨 PRIORIDAD ABSOLUTA #1: GENERAR ÚNICAMENTE LA SESIÓN N.° {num_doc} DE {grado_seccion} "
+            f"({cantidad_estudiantes_str}). PROHIBIDO tomar la Sesión 1 u otra distinta.\n"
+            f"{bloque_extra}"
+            f"TEXTO DE LA UNIDAD:\n{contexto_unidad_extraido[:28000]}"
+        )
+
+    return llamar_funcion_segura(
+        prompts_ef.obtener_prompt_sesion,
+        {
+            "num_doc": num_doc,
+            "ciclo_actual": ciclo_actual,
+            "grado_seccion": grado_seccion,
+            "ie_nombre": ie_nombre,
+            "director": director,
+            "docente": docente,
+            "fecha_sugerida": fecha_sugerida,
+            "duracion_sesion": duracion_sesion,
+            "tipo_motivacion": tipo_motivacion,
+            "titulo_sesion": problema_contexto,
+            "comps_str": comps_str,
+            "cap_str": cap_str,
+            "est_str": est_str,
+            "desemp_str": desemp_str,
+            "crit_str": crit_str,
+            "evid_str": evid_str,
+            "enfoque_str": enfoque_str,
+            "mat_patio_str": mat_patio_str,
+            "mat_est_str": mat_est_str,
+            "cantidad_estudiantes": cantidad_estudiantes_str,
+            "cneb_datos_sesion_txt": cneb_datos_sesion_txt,
+            "contexto_unidad_previa": contexto_unidad_final,
+            "contexto_libros_ef": contexto_libros_extraido,
+            "lista_estudiantes_txt": lista_estudiantes_extraida,
+            "extracto_sesion_exacta": extracto_sesion_exacta,
+            "tomar_de_unidad": tomar_de_unidad,
+        }
     )
 
 
@@ -1439,41 +1461,48 @@ if st.button(f"✨ Generar {tipo_documento}", use_container_width=True):
         st.warning("⚠️ Completa el campo del Tema o Problemática de Educación Física.")
     else:
         try:
+            importlib.reload(prompts_ef)
             client = genai.Client(api_key=api_key)
             if tipo_documento == "Unidad de Aprendizaje":
-                prompt_maestro = obtener_prompt_unidad(
-                    num_doc=num_doc,
-                    ciclo_actual=ciclo_actual,
-                    grado_seccion=grado_seccion,
-                    ie_nombre=ie_nombre,
-                    docente=docente,
-                    director=director,
-                    duracion_semanas=duracion_semanas,
-                    sesiones_por_semana=sesiones_por_semana,
-                    fechas_duracion=fechas_duracion,
-                    problema_contexto=problema_contexto,
-                    producto_unidad=producto_unidad,
-                    cneb_datos_text=construir_cneb_datos_completo(),
-                    lugar_fecha=lugar_fecha,
-                    contexto_libros_ef=contexto_libros_extraido,
+                prompt_maestro = llamar_funcion_segura(
+                    prompts_ef.obtener_prompt_unidad,
+                    {
+                        "num_doc": num_doc,
+                        "ciclo_actual": ciclo_actual,
+                        "grado_seccion": grado_seccion,
+                        "ie_nombre": ie_nombre,
+                        "docente": docente,
+                        "director": director,
+                        "duracion_semanas": duracion_semanas,
+                        "sesiones_por_semana": sesiones_por_semana,
+                        "fechas_duracion": fechas_duracion,
+                        "problema_contexto": problema_contexto,
+                        "producto_unidad": producto_unidad,
+                        "cneb_datos_text": construir_cneb_datos_completo(),
+                        "lugar_fecha": lugar_fecha,
+                        "contexto_libros_ef": contexto_libros_extraido,
+                    }
                 )
             elif tipo_documento == "Proyecto de Aprendizaje":
-                prompt_maestro = obtener_prompt_proyecto(
-                    num_doc=num_doc,
-                    ciclo_actual=ciclo_actual,
-                    grado_seccion=grado_seccion,
-                    dre_ugel=dre_ugel,
-                    ie_nombre=ie_nombre,
-                    docente=docente,
-                    director=director,
-                    duracion_semanas=duracion_semanas,
-                    sesiones_por_semana=sesiones_por_semana,
-                    fechas_duracion=fechas_duracion,
-                    problema_contexto=problema_contexto,
-                    producto_unidad=producto_unidad,
-                    cneb_datos_text=construir_cneb_datos_completo(),
-                    lugar_fecha=lugar_fecha,
-                    contexto_libros_ef=contexto_libros_extraido,
+                prompt_maestro = llamar_funcion_segura(
+                    prompts_ef.obtener_prompt_proyecto,
+                    {
+                        "num_doc": num_doc,
+                        "ciclo_actual": ciclo_actual,
+                        "grado_seccion": grado_seccion,
+                        "dre_ugel": dre_ugel,
+                        "ie_nombre": ie_nombre,
+                        "docente": docente,
+                        "director": director,
+                        "duracion_semanas": duracion_semanas,
+                        "sesiones_por_semana": sesiones_por_semana,
+                        "fechas_duracion": fechas_duracion,
+                        "problema_contexto": problema_contexto,
+                        "producto_unidad": producto_unidad,
+                        "cneb_datos_text": construir_cneb_datos_completo(),
+                        "lugar_fecha": lugar_fecha,
+                        "contexto_libros_ef": contexto_libros_extraido,
+                    }
                 )
             else:
                 prompt_maestro = construir_prompt_sesion()
