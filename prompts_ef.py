@@ -330,7 +330,7 @@ Redactado en **PRIMERA PERSONA DEL PLURAL Y TIEMPO PRESENTE**:
 - **Motivación ({tipo_motivacion}):** Presenta la motivación en una tabla de 2 columnas para que el recuadro de la imagen quede **A UN LADO, NO DEBAJO**:
 | Desarrollo de la Motivación ({tipo_motivacion}) | Recuadro para Ilustración / Afiche |
 |---|---|
-| [Narración detallada de cómo presentamos el afiche/imagen educativa, historia o dinámica física inicial a los estudiantes] | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE]:** [Descripción visual detallada para la imagen/afiche motivador con docente varón de Ed. Física y niños/as con uniforme escolar peruano] |
+| [Narración detallada de cómo presentamos dinámica física inicial a los estudiantes,el afiche/imagen educativa, historia] | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE]:** [Descripción visual detallada para la imagen/afiche motivador con docente varón de Ed. Física y niños/as con uniforme escolar peruano] |
 
 - **Saberes previos:** [Formulamos preguntas directas a partir de lo que los estudiantes observan en la imagen o dinámica de motivación].
 - **Conflicto cognitivo:** [Pregunta desafiante o reto motriz inicial].
