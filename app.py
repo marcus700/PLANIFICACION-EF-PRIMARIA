@@ -3,6 +3,7 @@ import inspect
 import io
 import os
 import re
+import time
 import docx
 from docx.enum.section import WD_ORIENT
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -224,7 +225,7 @@ def leer_biblioteca_local(carpeta="biblioteca_ef", max_paginas_por_libro=10) -> 
                 with open(ruta, "rb") as f:
                     txt = extraer_texto_pdf(f, max_paginas=max_paginas_por_libro)
                     if txt.strip():
-                        fragmentos.append(f"--- LIBRO DE BIBLIOTECA ({nombre}) ---\n{txt[:5000]}")
+                        fragmentos.append(f"--- LIBRO DE BIBLIOTECA ({nombre}) ---\n{txt[:4500]}")
             except Exception:
                 pass
     return "\n\n".join(fragmentos)
@@ -592,6 +593,8 @@ if 'listas_cargadas' not in st.session_state:
     st.session_state['listas_cargadas'] = {}
 if 'uploader_excel_ver' not in st.session_state:
     st.session_state['uploader_excel_ver'] = 0
+if 'modelos_activos_cache' not in st.session_state:
+    st.session_state['modelos_activos_cache'] = {}
 
 st.sidebar.title("⚙️ Configuración EF")
 if st.sidebar.button("🔒 Cerrar Sesión"):
@@ -615,7 +618,9 @@ model_choice = st.sidebar.selectbox(
         "gemini-3.8-flash",
         "gemini-3.7-flash",
         "gemini-2.0-flash"
-    ]
+    ],
+    index=0,
+    help="gemini-3.5-flash-lite es el más veloz para generar Unidades largas al instante."
 )
 
 st.markdown("### 📋 Selecciona el Documento de Educación Física a Elaborar:")
@@ -1162,7 +1167,7 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
             for libro in libros_subidos:
                 txt_l = extraer_texto_pdf(libro, max_paginas=12)
                 if txt_l.strip():
-                    fragmentos_subidos.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:5500]}")
+                    fragmentos_subidos.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:4500]}")
                 else:
                     st.warning(
                         f"⚠️ No se pudo leer el PDF '{libro.name}' (archivo incompleto, dañado, escaneado como imagen o protegido). Se omitirá."
@@ -1323,7 +1328,7 @@ else:
             for libro in libros_subidos_up:
                 txt_l = extraer_texto_pdf(libro, max_paginas=10)
                 if txt_l.strip():
-                    fragmentos_subidos_up.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:4500]}")
+                    fragmentos_subidos_up.append(f"--- LIBRO SUBIDO ({libro.name}) ---\n{txt_l[:4000]}")
                 else:
                     st.warning(
                         f"⚠️ No se pudo leer el PDF '{libro.name}' (archivo incompleto, dañado, escaneado como imagen o protegido). Se omitirá."
@@ -1435,7 +1440,7 @@ def construir_prompt_sesion() -> str:
             f"🚨 PRIORIDAD ABSOLUTA #1: GENERAR ÚNICAMENTE LA SESIÓN N.° {num_doc} DE {grado_seccion} "
             f"({cantidad_estudiantes_str}). PROHIBIDO tomar la Sesión 1 u otra distinta.\n"
             f"{bloque_extra}"
-            f"TEXTO DE LA UNIDAD:\n{contexto_unidad_extraido[:28000]}"
+            f"TEXTO DE LA UNIDAD:\n{contexto_unidad_extraido[:24000]}"
         )
 
     return llamar_funcion_segura(
@@ -1473,7 +1478,7 @@ def construir_prompt_sesion() -> str:
 
 
 # ==============================================================================
-# EJECUCIÓN CON AUTODETECCIÓN Y BLINDAJE DE MODELOS
+# EJECUCIÓN RÁPIDA CON STREAMING EN VIVO Y BLINDAJE DE MODELOS
 # ==============================================================================
 st.markdown("---")
 if st.button(f"✨ Generar {tipo_documento}", use_container_width=True):
@@ -1535,62 +1540,83 @@ REGLA ABSOLUTA SOBRE ESTÁNDARES Y DESEMPEÑOS: Los Estándares de Aprendizaje d
 REGLA ABSOLUTA DE COHERENCIA CON UNIDAD PREVIA: Si el docente subió una Unidad/Proyecto y pidió la Sesión N.° X, respeta exactamente esa Sesión N.° X (su título, competencia, desempeño, criterios y propósito) sin confundirla con otra sesión.
 REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar o dejar incompletos los documentos al final. Concluye obligatoriamente todas las sesiones y la sección final de cierre formal con el espacio para firmas correspondientes.'''
 
-            with st.spinner(f"⚽ Google Gemini está redactando tu {tipo_documento} para {grado_seccion}..."):
-                config = types.GenerateContentConfig(
-                    system_instruction=sys_inst,
-                    temperature=0.15,
-                    max_output_tokens=16384
-                )
-                modelos_activos_cuenta = []
+            config = types.GenerateContentConfig(
+                system_instruction=sys_inst,
+                temperature=0.15,
+                max_output_tokens=16384
+            )
+
+            # Cachear lista de modelos una sola vez por API Key para no perder segundos en cada clic
+            if api_key not in st.session_state['modelos_activos_cache']:
+                modelos_detectados = []
                 try:
                     for m in client.models.list():
-                        nombre_limpio = m.name.replace("models/", "")
-                        modelos_activos_cuenta.append(nombre_limpio)
+                        modelos_detectados.append(m.name.replace("models/", ""))
                 except Exception:
                     pass
+                st.session_state['modelos_activos_cache'][api_key] = modelos_detectados
 
-                candidatos = [
-                    model_choice,
-                    "gemini-3.5-flash-lite",
-                    "gemini-3.6-flash",
-                    "gemini-2.5-flash-lite",
-                    "gemini-2.5-flash",
-                    "gemini-3.8-flash",
-                    "gemini-3.7-flash",
-                    "gemini-2.0-flash"
-                ]
-                if modelos_activos_cuenta:
-                    modelos_a_probar = [m for m in candidatos if m in modelos_activos_cuenta]
-                    if not modelos_a_probar:
-                        modelos_a_probar = [m for m in modelos_activos_cuenta if "flash" in m or "pro" in m]
-                else:
-                    modelos_a_probar = list(dict.fromkeys(candidatos))
+            modelos_activos_cuenta = st.session_state['modelos_activos_cache'].get(api_key, [])
 
-                response = None
-                ultimo_err = None
-                for mod in modelos_a_probar:
-                    try:
-                        response = client.models.generate_content(
-                            model=mod,
-                            contents=prompt_maestro,
-                            config=config
-                        )
-                        if response and response.text:
-                            break
-                    except Exception as err:
-                        err_msg = str(err)
-                        if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
-                            raise err
-                        ultimo_err = err
-                        continue
+            candidatos = [
+                model_choice,
+                "gemini-3.5-flash-lite",
+                "gemini-3.6-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-3.8-flash",
+                "gemini-3.7-flash",
+                "gemini-2.0-flash"
+            ]
+            if modelos_activos_cuenta:
+                modelos_a_probar = [m for m in candidatos if m in modelos_activos_cuenta]
+                if not modelos_a_probar:
+                    modelos_a_probar = [m for m in modelos_activos_cuenta if "flash" in m or "pro" in m]
+            else:
+                modelos_a_probar = list(dict.fromkeys(candidatos))
 
-                if not response or not response.text:
-                    raise ultimo_err
+            estado_box = st.status(f"⚡ Redactando {tipo_documento} para {grado_seccion} en tiempo real...", expanded=True)
+            live_placeholder = st.empty()
+            texto_generado = ""
+            ultimo_err = None
 
-                st.session_state['resultado_md'] = response.text
-                st.session_state['tipo_doc_generado'] = tipo_documento
-                st.session_state['fname_clean'] = f"{tipo_documento.replace(' ', '')}EF_{grado_seccion.replace(' ', '')}.docx"
-                st.success(f"✅ ¡{tipo_documento} de Educación Física generado con éxito!")
+            for mod in modelos_a_probar:
+                try:
+                    texto_acumulado = ""
+                    ultimo_update = time.time()
+                    stream = client.models.generate_content_stream(
+                        model=mod,
+                        contents=prompt_maestro,
+                        config=config
+                    )
+                    for chunk in stream:
+                        parte = getattr(chunk, "text", None)
+                        if parte:
+                            texto_acumulado += parte
+                            ahora = time.time()
+                            if ahora - ultimo_update >= 0.25:
+                                live_placeholder.markdown(texto_acumulado + " ▌")
+                                ultimo_update = ahora
+                    if texto_acumulado.strip():
+                        texto_generado = texto_acumulado
+                        break
+                except Exception as err:
+                    err_msg = str(err)
+                    if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
+                        raise err
+                    ultimo_err = err
+                    continue
+
+            live_placeholder.empty()
+            if not texto_generado.strip():
+                estado_box.update(label="❌ No se pudo completar la generación", state="error")
+                raise ultimo_err
+
+            estado_box.update(label=f"✅ ¡{tipo_documento} generado con éxito!", state="complete", expanded=False)
+            st.session_state['resultado_md'] = texto_generado
+            st.session_state['tipo_doc_generado'] = tipo_documento
+            st.session_state['fname_clean'] = f"{tipo_documento.replace(' ', '')}EF_{grado_seccion.replace(' ', '')}.docx"
+            st.success(f"✅ ¡{tipo_documento} de Educación Física generado con éxito!")
         except Exception as e:
             err_str = str(e)
             if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
