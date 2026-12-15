@@ -15,22 +15,22 @@ def obtener_prompt_unidad(
         bloque_libros = f"""
 📚 BIBLIOTECA DE REFERENCIA EN EDUCACIÓN FÍSICA (USA ESTOS ENFOQUES, JUEGOS Y DINÁMICAS):
 ---
-{contexto_libros_ef}
+{contexto_libros_ef[:9000]}
 ---
 """
 
     return f"""
 Actúa como un especialista pedagógico del Ministerio de Educación del Perú (MINEDU) en el área de Educación Física.
-Genera una UNIDAD DE APRENDIZAJE completa, extensa y rigurosa alineada al Currículo Nacional de la Educación Básica (CNEB).
+Genera una UNIDAD DE APRENDIZAJE completa y rigurosa alineada al Currículo Nacional de la Educación Básica (CNEB).
 
-🚨 REGLAS CRÍTICAS DE COMPLETITUD, ESTÁNDARES Y ESTRUCTURA:
+🚨 REGLAS CRÍTICAS DE COMPLETITUD, VELOCIDAD Y ESTÁNDARES:
 1. DEBES FINALIZAR EL DOCUMENTO OBLIGATORIAMENTE HASTA LA SECCIÓN VII (CIERRE FORMAL Y FIRMAS DE DIRECTORA Y DOCENTE). QUEDA PROHIBIDO CORTAR EL DOCUMENTO.
 2. DESARROLLA TODAS LAS {total_sesiones} SESIONES ({duracion_semanas} semanas, {sesiones_por_semana} por semana). PROHIBIDO USAR PUNTOS SUSPENSIVOS (...).
 3. FÓRMULA PARA TÍTULOS DE SESIONES: Usa "¡Verbo en plural + acción directa + reto físico!" con lenguaje sencillo, motivador y centrado en el juego o deporte.
 4. REGLA ESTRICTA DE ESTÁNDAR Y DESEMPEÑO COMPLETOS:
    - En cada sesión de la Sección IV, el ESTÁNDAR DE APRENDIZAJE DEL {ciclo_actual} DEBE TRANSCRIBIRSE 100% COMPLETO PALABRA POR PALABRA (tal como figura en los datos oficiales del CNEB abajo), PROHIBIDO resumirlo o cortarlo, resaltando ÚNICAMENTE en **negrita** la parte exacta que se moviliza en esa sesión (nunca pongas todo el estándar en negrita).
    - De igual forma, el DESEMPEÑO del grado debe transcribirse completo según el CNEB, resaltando ÚNICAMENTE en **negrita** la parte precisada para la sesión.
-5. CRITERIOS DE EVALUACIÓN: Redacta exactamente **3 criterios de evaluación** observables y medibles por sesión (Acción + Contenido + Condición, integrados sin escribir esas etiquetas).
+5. CRITERIOS DE EVALUACIÓN Y SÍNTESIS: Redacta exactamente **3 criterios de evaluación** observables, medibles y concisos (1 línea directa por criterio, sin escribir 'Acción:', 'Contenido:' ni 'Condición:'). Mantén la Situación Significativa en 2 párrafos concretos y los esquemas de la Sección V directos y breves para agilizar la lectura.
 {bloque_libros}
 DATOS OFICIALES DEL CNEB ({grado_seccion} - {ciclo_actual}):
 {cneb_datos_text}
@@ -66,9 +66,8 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 | Producto de la Unidad | {producto_unidad} |
 
 ### II. SITUACIÓN SIGNIFICATIVA
-- Redactada en contexto real del estudiante, planteando una problemática motriz, saludable y de convivencia relacionada con: {problema_contexto}.
-- Incluye una justificación técnica sobre cómo el juego motor y la iniciación deportiva desarrollan sus capacidades físicas y coordinativas.
-- Finaliza con **2 a 3 preguntas retadoras** motivadoras.
+- Redactada en 2 párrafos concisos en contexto real del estudiante sobre: {problema_contexto}, justificando el rol del juego motor e iniciación deportiva.
+- Finaliza con **2 preguntas retadoras** motivadoras.
 
 ### III. ENFOQUES TRANSVERSALES
 
@@ -77,7 +76,7 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 (Incluye 2 enfoques transversales pertinentes)
 
 ### IV. MATRIZ DE PROPÓSITOS DE APRENDIZAJE, ESTÁNDARES Y EVALUACIÓN POR SESIÓN
-- Crea un bloque/cuadro individual y separado para **cada una de las {total_sesiones} sesiones** (Sesión N.° 1 hasta Sesión N.° {total_sesiones}), asegurando progresión pedagógica (de lo simple a lo complejo) y equilibrando las 3 competencias del área (articulándolas en la sesión final).
+- Crea un bloque/cuadro individual para **cada una de las {total_sesiones} sesiones** (Sesión N.° 1 hasta Sesión N.° {total_sesiones}), asegurando progresión pedagógica y equilibrando las 3 competencias del área.
 - Para CADA sesión, presenta exactamente este formato:
 
 #### SESIÓN N.° [X]: "[Título de la sesión]"
@@ -85,12 +84,12 @@ ESTRUCTURA OBLIGATORIA DE LA UNIDAD DE APRENDIZAJE:
 
 | Competencia y Capacidades | Desempeño Precisado | Criterios de Evaluación | Evidencia e Instrumento |
 |---|---|---|---|
-| (Únicamente la competencia principal de esta sesión y sus capacidades, o articuladas en la sesión final) | (Desempeño completo del grado según CNEB, resaltando en **negrita** únicamente la parte precisada) | (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | (Actuación/producto del estudiante + Lista de cotejo / Escala de valoración / Rúbrica) |
+| (Únicamente la competencia principal de esta sesión y sus capacidades, o articuladas en la sesión final) | (Desempeño completo del grado según CNEB, resaltando en **negrita** únicamente la parte precisada) | (Exactamente 3 criterios observables y concisos de 1 línea) | (Actuación concreta + Lista de cotejo / Escala / Rúbrica) |
 
 ### V. SECUENCIA DE SESIONES DE APRENDIZAJE
 Elabora un cuadro consolidado con las {total_sesiones} sesiones en orden estricto (1 al {total_sesiones}), manteniendo los mismos títulos de la Sección IV:
 
-| N.° | Título de la Sesión (incluyendo duración) | Propósito de la Sesión (qué lograrán los estudiantes) | Gráfico / Esquema General de la Sesión (flujo visual de Inicio, organización de espacio/estaciones/cancha en Desarrollo y Cierre) |
+| N.° | Título de la Sesión (incluyendo duración) | Propósito de la Sesión (qué lograrán los estudiantes) | Gráfico / Esquema General de la Sesión (breve: Inicio / Estaciones en Desarrollo / Cierre) |
 |---|---|---|---|
 
 ### VI. MATERIALES Y RECURSOS
@@ -118,7 +117,7 @@ def obtener_prompt_proyecto(
         bloque_libros = f"""
 📚 BIBLIOTECA DE REFERENCIA EN EDUCACIÓN FÍSICA:
 ---
-{contexto_libros_ef}
+{contexto_libros_ef[:9000]}
 ---
 """
 
@@ -225,14 +224,14 @@ def obtener_prompt_sesion(
         )
         bloque_coherencia = f"""
 🚨 CONTEXTO DE COHERENCIA OBLIGATORIA (PRIORIDAD ABSOLUTA #1):
-El docente ha cargado su Unidad/Proyecto previo y solicitó generar ESPECÍFICAMENTE la **SESIÓN N.° {num_doc}** (correspondiente al grado/sección {grado_seccion}).
+El docente ha cargado su Unidad/Proyecto previo y solicitó generar ESPECÍFICAMENTE la **SESIÓN N.° {num_doc}** (correspondiente a {grado_seccion}).
 1. QUEDA TERMINANTEMENTE PROHIBIDO tomar la Sesión 1, Sesión 3 u otra sesión distinta a la **Sesión N.° {num_doc}**.
 2. {regla_prioridad}
 3. Respeta la continuidad respecto a las sesiones anteriores y posteriores de esa Unidad.
 {bloque_extracto}
 TEXTO COMPLETO DE REFERENCIA DE LA UNIDAD/PROYECTO SUBIDO:
 ---
-{contexto_unidad_previa[:28000]}
+{contexto_unidad_previa[:24000]}
 ---
 """
 
@@ -242,7 +241,7 @@ TEXTO COMPLETO DE REFERENCIA DE LA UNIDAD/PROYECTO SUBIDO:
 📚 BASE BIBLIOGRÁFICA DE INNOVACIÓN EN EDUCACIÓN FÍSICA (LIBROS Y MANUALES DEL DOCENTE):
 Utiliza los fundamentos, juegos motores, dinámicas predeportivas y enfoques modernos de estos textos especializados para diseñar las actividades del Desarrollo, haciéndolas altamente motivadoras, lúdicas y adaptadas a la edad de los niños:
 ---
-{contexto_libros_ef}
+{contexto_libros_ef[:9000]}
 ---
 """
 
@@ -250,48 +249,48 @@ Utiliza los fundamentos, juegos motores, dinámicas predeportivas y enfoques mod
 
     if lista_estudiantes_txt.strip():
         instruccion_lista = (
-            f"Incluye EXACTAMENTE la siguiente nómina oficial de estudiantes extraída del padrón del docente, "
-            f"en una tabla con columnas: `| N.° | Apellidos y Nombres | Criterio 1 (L / EP / I) | Criterio 2 (L / EP / I) | Criterio 3 (L / EP / I) | Observaciones |`:\n\n"
-            f"{lista_estudiantes_txt}"
+            f"Incluye EXACTAMENTE la siguiente nómina completa de estudiantes extraída del padrón del docente, "
+            f"en una tabla con columnas SÍ / NO por cada criterio:\n\n"
+            f"| N.° | Apellidos y Nombres | C1: SÍ | C1: NO | C2: SÍ | C2: NO | C3: SÍ | C3: NO |\n"
+            f"|---|---|---|---|---|---|---|---|\n\n"
+            f"NÓMINA OFICIAL DEL GRADO/SECCIÓN:\n{lista_estudiantes_txt}"
         )
     else:
         instruccion_lista = (
             "Genera una tabla completa con **30 filas numeradas obligatoriamente (del 1 al 30)** listas para completar, "
-            "con columnas: `| N.° | Apellidos y Nombres | Criterio 1 (L / EP / I) | Criterio 2 (L / EP / I) | Criterio 3 (L / EP / I) | Observaciones |`."
+            "con columnas SÍ / NO por cada criterio:\n\n"
+            "| N.° | Apellidos y Nombres | C1: SÍ | C1: NO | C2: SÍ | C2: NO | C3: SÍ | C3: NO |\n"
+            "|---|---|---|---|---|---|---|---|"
         )
 
     return f"""
-Actúa como un especialista pedagógico en el área de Educación Física del Ministerio de Educación del Perú (MINEDU), con dominio pleno del Currículo Nacional de la Educación Básica (CNEB), el enfoque de la corporeidad, la praxiología motriz y la evaluación formativa.
+Actúa como un especialista pedagógico en el área de Educación Física del Ministerio de Educación del Perú (MINEDU), con dominio pleno del Currículo Nacional de la Educación Básica (CNEB), el enfoque de la corporeidad y la evaluación formativa.
 
-Elabora una SESIÓN DE APRENDIZAJE completa, detallada, moderna y lista para imprimir en Word (.docx) editable para {grado_seccion} ({ciclo_actual}).
+Elabora una Sesión de Aprendizaje completa, detallada y lista para imprimir en formato Word (.docx) editable, con los siguientes parámetros:
+• I.E.: {ie_nombre}
+• Directora: {director}
+• Docente: Prof. {docente} (docente varón)
+• Nivel y Grado / Sección: Primaria - {grado_seccion} ({ciclo_actual})
+• N.° de Sesión y Título: Sesión N.° {num_doc}: "{titulo_sesion}"
+• Duración de la sesión: {duracion_sesion}
+• Fecha: {fecha_sugerida}
+• Cantidad de estudiantes: {cantidad_estudiantes}
+• Competencia(s) a trabajar: {comps_str}
+• Capacidades:
+{cap_str}
+• Estándar: {est_str}
+• Desempeño precisado: {desemp_str}
+• Criterios: {crit_str}
+• Evidencia: {evid_str}
+• Enfoque(s) transversal(es): {enfoque_str}
+• Tipo de Motivación elegida: {tipo_motivacion}{nota_motivacion}
+• Materiales exactos disponibles (con cantidades reales): {mat_patio_str} (y kit personal del estudiante: {mat_est_str})
 
 {bloque_coherencia}
 {bloque_bibliografia}
 
-DATOS OFICIALES DEL CNEB:
+DATOS OFICIALES DEL CNEB PARA EL GRADO Y CICLO:
 {cneb_datos_sesion_txt}
-
-PARÁMETROS DE LA SESIÓN:
-- Institución Educativa: {ie_nombre}
-- Directora: {director}
-- Docente de Educación Física: {docente}
-- Grado / Sección / Ciclo: {grado_seccion} ({ciclo_actual})
-- Cantidad exacta de estudiantes: {cantidad_estudiantes}
-- N.° de Sesión solicitado: {num_doc}
-- Título de la Sesión: "{titulo_sesion}"
-- Duración: {duracion_sesion}
-- Fecha: {fecha_sugerida}
-- Tipo de Motivación elegida: {tipo_motivacion}{nota_motivacion}
-- Competencia(s) a trabajar: {comps_str}
-- Capacidades:
-{cap_str}
-- Estándar: {est_str}
-- Desempeño precisado: {desemp_str}
-- Criterios: {crit_str}
-- Evidencia: {evid_str}
-- Enfoque(s) transversal(es): {enfoque_str}
-- Materiales deportivos y del patio (con cantidades reales): {mat_patio_str}
-- Recursos de higiene y del estudiante: {mat_est_str}
 
 ---
 
@@ -306,22 +305,22 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 |---|---|
 | Institución Educativa | {ie_nombre} |
 | Directora | {director} |
-| Docente de Educación Física | {docente} |
-| Área Curricular | Educación Física |
+| Docente | Prof. {docente} |
+| Área | Educación Física |
 | Nivel / Ciclo / Grado y Sección | Educación Primaria / {ciclo_actual} / {grado_seccion} |
 | Cantidad de Estudiantes | {cantidad_estudiantes} |
 | Tipo de Motivación | {tipo_motivacion} |
 | Duración | {duracion_sesion} |
 | Fecha | {fecha_sugerida} |
 
-### II. PROPÓSITOS DE APRENDIZAJE Y EVIDENCIAS
-> **ESTÁNDAR DE APRENDIZAJE CNEB ({ciclo_actual}):** [Coloca el texto 100% COMPLETO del estándar del ciclo correspondiente a la competencia de la Sesión N.° {num_doc} sin recortes ni "...", resaltando ÚNICAMENTE en **negrita** exclusivamente la parte que se moviliza en esta sesión].
+### II. PROPÓSITOS DE APRENDIZAJE
+> **ESTÁNDAR DE APRENDIZAJE CNEB ({ciclo_actual}):** [Coloca el texto 100% COMPLETO del estándar del ciclo correspondiente según el CNEB sin recortes ni "...", resaltando en **negrita** exclusivamente la parte que se moviliza en la sesión].
 
-| Competencia / Capacidades | Desempeño Precisado | Criterios de Evaluación | Evidencia | Instrumento |
+| Competencia y Capacidades | Desempeño Precisado | Criterios de Evaluación | Evidencia | Instrumento |
 |---|---|---|---|---|
-| (Competencia y capacidades exactas de la Sesión N.° {num_doc}) | (Desempeño completo del grado, resaltando en **negrita** la parte precisada del desempeño) | (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | (Evidencia de aprendizaje) | Lista de cotejo |
+| (Competencia y capacidades exactas de la Sesión N.° {num_doc}) | (Desempeño completo del grado según CNEB, resaltando en **negrita** únicamente la parte precisada) | (Exactamente 3 criterios observables y medibles integrados sin etiquetas) | (Evidencia de aprendizaje) | Lista de cotejo |
 
-- **Propósito de la sesión:** [Redactado debajo de la tabla en lenguaje sencillo, cercano y motivador dirigido a los estudiantes, coherente con la Sesión N.° {num_doc}].
+- **Propósito de la sesión:** [Redactado debajo de la tabla en lenguaje sencillo y motivador para los estudiantes, coherente con la Sesión N.° {num_doc}].
 
 ### III. ENFOQUES TRANSVERSALES
 
@@ -331,56 +330,57 @@ ESTRUCTURA Y FORMATO OBLIGATORIO DEL DOCUMENTO WORD (.DOCX):
 
 ### IV. PREPARACIÓN DE LA SESIÓN
 
-| ¿Qué necesitamos hacer antes de la sesión? | ¿Qué recursos o materiales se utilizarán? |
+| ¿Qué necesitamos hacer antes de la sesión? | ¿Qué recursos o materiales se utilizarán con cantidades exactas? |
 |---|---|
-| (Acciones previas del docente, demarcación de cancha/patio y dosificación para {cantidad_estudiantes}) | ({mat_patio_str} / {mat_est_str}) |
+| (Acciones previas del docente, demarcación del patio y organización para {cantidad_estudiantes}) | ({mat_patio_str} / {mat_est_str}) |
 
 ### V. SECUENCIA DIDÁCTICA (MOMENTOS DE LA SESIÓN)
 
-#### INICIO (Aprox. 20 min)
+#### INICIO (20 min)
 Redactado en **PRIMERA PERSONA DEL PLURAL Y TIEMPO PRESENTE**:
-- **Saludo y bienvenida:** [Saludo cordial en el patio].
+- **Saludo:** [Saludo cálido y verificación de uniforme/salud en el patio].
 
-**CUADRO DE MOTIVACIÓN INICIAL (OBLIGATORIO MOSTRARLO EN TABLA):**
+**CUADRO DE MOTIVACIÓN ({tipo_motivacion.upper()}):**
 
-| Tipo de Motivación: {tipo_motivacion} | Recuadro para Ilustración / Afiche |
+| Motivación ({tipo_motivacion}) | Recuadro para Ilustración / Afiche |
 |---|---|
-| **Estrategia aplicada ({tipo_motivacion}):** [Si eligió "afiche / imagen educativa": describe qué muestra la lámina/afiche y cómo la presentamos. Si eligió "dinámica física inicial": detalla el nombre de la dinámica rompehielo, organización para {cantidad_estudiantes}, reglas y ejecución paso a paso. Si eligió "historia": redacta el relato breve completo que narramos a los niños]{nota_motivacion} | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE]:** [Descripción visual detallada para la imagen/afiche motivador con docente varón de Ed. Física y niños/as con uniforme escolar peruano acorde a esta motivación] |
+| **Desarrollo de la motivación ({tipo_motivacion}):** [Si eligió afiche/imagen educativa: describe el afiche educativo y cómo lo observamos con los niños; si eligió dinámica física inicial: detalla la dinámica rompehielo dosificada a {cantidad_estudiantes}; si eligió historia: narra el relato breve motivador]{nota_motivacion}. | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE]:** [Descripción visual bien delimitada para insertar la imagen del afiche educativo con docente varón de Educación Física y niños/as con uniforme deportivo escolar peruano] |
 
-- **Saberes previos:** [Formulamos preguntas directas a partir de lo que los estudiantes observan o vivencian en el cuadro de motivación].
-- **Conflicto cognitivo:** [Pregunta desafiante o reto motriz inicial].
-- **Propósito de la sesión y criterios:** [Comunicamos qué aprenderemos y cómo los evaluaremos].
-- **Acuerdos de convivencia:** [2 a 3 acuerdos de respeto y seguridad].
-- **Activación Fisiológica:** [Calentamiento lúdico y movilidad articular adaptada exactamente a la cantidad real de {cantidad_estudiantes} y al espacio del patio].
+- **Saberes Previos:** [Formulamos preguntas directas a partir de lo que los estudiantes observan en el afiche o dinámica de motivación].
+- **Conflicto Cognitivo:** [Pregunta desafiante o reto motriz inicial].
+- **Propósito:** [Comunicamos el propósito y los 3 criterios de evaluación de forma clara].
+- **Acuerdos de Convivencia:** [2 a 3 acuerdos de respeto, cuidado del material y seguridad].
+- **Activación Fisiológica:** [Calentamiento dinámico, movilidad articular y juegos breves dosificados exactamente a la cantidad real de {cantidad_estudiantes} y de materiales ({mat_patio_str})].
 
-#### DESARROLLO (Aprox. 55 min)
-Debe contener **OBLIGATORIAMENTE 4 ACTIVIDADES PROGRESIVAS** (de lo simple a lo complejo), lúdicas e inclusivas, estrictamente dosificadas para la cantidad exacta de **{cantidad_estudiantes}** y los materiales reales (**{mat_patio_str}**).
-🚨 **REGLA VISUAL OBLIGATORIA:** Cada una de las 4 actividades DEBE presentarse en una **tabla de 2 columnas** para que el recuadro de ilustración quede **A UN LADO DE LA ACTIVIDAD, NO DEBAJO**:
+#### DESARROLLO (55 min)
+Debe contener obligatoriamente **4 ACTIVIDADES PROGRESIVAS**, lúdicas e inclusivas, estrictamente dosificadas para la cantidad exacta de **{cantidad_estudiantes}** y los materiales reales (**{mat_patio_str}**).
+🚨 **REGLA OBLIGATORIA:** Incluye **A UN LADO de cada actividad** (en columna derecha de tabla de 2 columnas, NO debajo) un recuadro bien delimitado con la descripción visual para insertar su ilustración tipo afiche/caricatura (con docente varón y niños/as con uniforme deportivo escolar peruano):
 
-| Actividad Progresiva N.° 1 (Exploración / Básica) | Recuadro para Ilustración |
+| Actividad Progresiva N.° 1 (Exploración / Básica) | Recuadro para Ilustración (Tipo Afiche / Caricatura) |
 |---|---|
-| **Nombre de la Actividad 1:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales):** ... <br> **Descripción paso a paso y reglas:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física guiando a niños y niñas con uniforme escolar peruano realizando exactamente esta actividad con los materiales indicados] |
+| **Nombre de la Actividad 1:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales exactos):** ... <br> **Descripción paso a paso y reglas:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física y niños/as con uniforme deportivo escolar peruano ejecutando exactamente esta Actividad 1 con los materiales indicados] |
 
-| Actividad Progresiva N.° 2 (Coordinación / Parejas o Grupos) | Recuadro para Ilustración |
+| Actividad Progresiva N.° 2 (Coordinación / Parejas o Pequeños Grupos) | Recuadro para Ilustración (Tipo Afiche / Caricatura) |
 |---|---|
-| **Nombre de la Actividad 2:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales):** ... <br> **Descripción paso a paso y reglas:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física guiando a niños y niñas con uniforme escolar peruano realizando esta actividad] |
+| **Nombre de la Actividad 2:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales exactos):** ... <br> **Descripción paso a paso y reglas:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física y niños/as con uniforme deportivo escolar peruano ejecutando exactamente esta Actividad 2 con los materiales indicados] |
 
-| Actividad Progresiva N.° 3 (Complejización / Estrategia) | Recuadro para Ilustración |
+| Actividad Progresiva N.° 3 (Complejización / Reto y Estrategia) | Recuadro para Ilustración (Tipo Afiche / Caricatura) |
 |---|---|
-| **Nombre de la Actividad 3:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales):** ... <br> **Descripción paso a paso y reglas:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física guiando a niños y niñas con uniforme escolar peruano realizando esta actividad] |
+| **Nombre de la Actividad 3:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales exactos):** ... <br> **Descripción paso a paso y reglas:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física y niños/as con uniforme deportivo escolar peruano ejecutando exactamente esta Actividad 3 con los materiales indicados] |
 
-| Actividad Progresiva N.° 4 (Juego de Aplicación / Transferencia) | Recuadro para Ilustración |
+| Actividad Progresiva N.° 4 (Juego de Aplicación / Consolidación) | Recuadro para Ilustración (Tipo Afiche / Caricatura) |
 |---|---|
-| **Nombre de la Actividad 4:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales):** ... <br> **Descripción paso a paso, reglas y puntuación:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física guiando a niños y niñas con uniforme escolar peruano realizando este juego final] |
+| **Nombre de la Actividad 4:** "..." <br> **Organización y dosificación ({cantidad_estudiantes} y materiales exactos):** ... <br> **Descripción paso a paso, reglas y puntuación:** ... <br> **Variante inclusiva:** ... | **[ESPACIO PARA ILUSTRACIÓN TIPO AFICHE/CARICATURA]:** [Descripción visual detallada: docente varón de Educación Física y niños/as con uniforme deportivo escolar peruano ejecutando exactamente este juego final con los materiales indicados] |
 
-#### CIERRE (Aprox. 15 min)
-- **Vuelta a la calma:** [Ejercicios de respiración y estiramientos suaves].
-- **Metacognición:** [3 a 4 preguntas reflexivas explícitas sobre lo aprendido y sentido].
-- **Higiene e hidratación:** [Rutina guiada de hidratación consciente, lavado de manos con jabón, secado con toalla y cambio de polo].
+#### CIERRE (15 min)
+- **Vuelta a la calma:** [Ejercicios de respiración profunda y estiramientos suaves].
+- **Metacognición:** [3 a 4 preguntas reflexivas explícitas sobre lo aprendido y cómo lo lograron].
+- **Higiene e hidratación:** [Hidratación consciente, lavado de manos con agua y jabón, secado con toalla y cambio de polo].
 
 ### VI. INSTRUMENTO DE EVALUACIÓN: LISTA DE COTEJO
-- **Grado y Sección:** {grado_seccion} | **Fecha:** {fecha_sugerida} | **Competencia:** (Competencia exacta de la Sesión N.° {num_doc})
-- **Leyenda de Criterios:** Criterio 1: [...] | Criterio 2: [...] | Criterio 3: [...]
+- **Grado y Sección:** {grado_seccion} | **Fecha:** {fecha_sugerida} | **Competencia:** (Competencia exacta trabajada en la Sesión N.° {num_doc})
+- **Criterios evaluados:** **C1:** [...] | **C2:** [...] | **C3:** [...]
+- **Leyenda:** **✓ = Logrado** / **X = En proceso**
 
 {instruccion_lista}
 
@@ -388,5 +388,5 @@ Debe contener **OBLIGATORIAMENTE 4 ACTIVIDADES PROGRESIVAS** (de lo simple a lo 
 
 | V.° B.° DIRECTORA | DOCENTE DEL ÁREA |
 |---|---|
-| ______________________________<br>**{director}**<br>Directora de la I.E. | ______________________________<br>**{docente}**<br>Profesor(a) de Educación Física |
+| ______________________________<br>**{director}**<br>Directora de la I.E. | ______________________________<br>**Prof. {docente}**<br>Profesor de Educación Física |
 """
