@@ -1550,12 +1550,13 @@ REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar 
 
                 candidatos = [
                     model_choice,
-                    "gemini-2.5-flash",
-                    "gemini-2.0-flash",
-                    "gemini-2.5-pro",
-                    "gemini-2.0-flash-lite",
                     "gemini-3.5-flash-lite",
-                    "gemini-3.7-flash"
+                    "gemini-3.6-flash",
+                    "gemini-2.5-flash-lite",
+                    "gemini-2.5-flash",
+                    "gemini-3.8-flash",
+                    "gemini-3.7-flash",
+                    "gemini-2.0-flash"
                 ]
                 if modelos_activos_cuenta:
                     modelos_a_probar = [m for m in candidatos if m in modelos_activos_cuenta]
