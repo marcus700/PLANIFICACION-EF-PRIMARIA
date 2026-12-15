@@ -302,6 +302,13 @@ st.markdown('''
         opacity: 0 !important;
     }
 
+    /* Proteger siempre la fuente de íconos Material de Streamlit para evitar textos superpuestos */
+    [data-testid="stIconMaterial"],
+    .material-symbols-rounded,
+    .material-icons {
+        font-family: 'Material Symbols Rounded', 'Material Icons' !important;
+    }
+
     html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"] {
         background: linear-gradient(180deg, #F4F7FC 0%, #EEF2FF 100%) !important;
         color: #0F172A !important;
@@ -367,7 +374,6 @@ st.markdown('''
 
     [data-testid="stWidgetLabel"],
     [data-testid="stWidgetLabel"] p,
-    [data-testid="stWidgetLabel"] span,
     [data-testid="stWidgetLabel"] label,
     [data-testid="stCheckbox"] label,
     [data-testid="stCheckbox"] p,
@@ -379,6 +385,7 @@ st.markdown('''
         font-weight: 700 !important;
     }
 
+    /* Expanders y Status sin sobreescribir la fuente del ícono Material */
     [data-testid="stExpander"] {
         background-color: #FFFFFF !important;
         border: 1.5px solid #C7D2FE !important;
@@ -393,9 +400,7 @@ st.markdown('''
         border-radius: 12px !important;
         padding: 0.35rem 0.6rem !important;
     }
-    [data-testid="stExpander"] summary p,
-    [data-testid="stExpander"] summary span,
-    [data-testid="stExpander"] summary div {
+    [data-testid="stExpander"] summary p {
         font-family: 'Outfit', sans-serif !important;
         color: #1E1B4B !important;
         font-weight: 700 !important;
@@ -535,9 +540,9 @@ st.markdown('''
         box-shadow: 0 8px 22px rgba(5, 150, 105, 0.38) !important;
     }
     div.stButton > button,
-    div.stButton > button *,
+    div.stButton > button p,
     div.stDownloadButton > button,
-    div.stDownloadButton > button * {
+    div.stDownloadButton > button p {
         font-family: 'Outfit', sans-serif !important;
         color: #FFFFFF !important;
         font-weight: 800 !important;
@@ -611,16 +616,16 @@ else:
 model_choice = st.sidebar.selectbox(
     "Modelo de Gemini:",
     [
+        "gemini-4-hydrogen",
         "gemini-3.5-flash-lite",
         "gemini-3.6-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-flash",
         "gemini-3.8-flash",
         "gemini-3.7-flash",
-        "gemini-2.0-flash"
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash"
     ],
     index=0,
-    help="gemini-3.5-flash-lite es el más veloz para generar Unidades largas al instante."
+    help="Si un modelo tiene saturación temporal (503), la plataforma cambiará automáticamente a otro modelo rápido disponible."
 )
 
 st.markdown("### 📋 Selecciona el Documento de Educación Física a Elaborar:")
@@ -1487,6 +1492,8 @@ if st.button(f"✨ Generar {tipo_documento}", use_container_width=True):
     elif not problema_contexto:
         st.warning("⚠️ Completa el campo del Tema o Problemática de Educación Física.")
     else:
+        estado_box = None
+        live_placeholder = st.empty()
         try:
             importlib.reload(prompts_ef)
             client = genai.Client(api_key=api_key)
@@ -1546,7 +1553,6 @@ REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar 
                 max_output_tokens=16384
             )
 
-            # Cachear lista de modelos una sola vez por API Key para no perder segundos en cada clic
             if api_key not in st.session_state['modelos_activos_cache']:
                 modelos_detectados = []
                 try:
@@ -1560,28 +1566,39 @@ REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar 
 
             candidatos = [
                 model_choice,
+                "gemini-4-hydrogen",
                 "gemini-3.5-flash-lite",
                 "gemini-3.6-flash",
-                "gemini-2.5-flash-lite",
-                "gemini-2.5-flash",
                 "gemini-3.8-flash",
                 "gemini-3.7-flash",
-                "gemini-2.0-flash"
+                "gemini-3.1-flash-lite",
+                "gemini-2.5-flash"
             ]
             if modelos_activos_cuenta:
-                modelos_a_probar = [m for m in candidatos if m in modelos_activos_cuenta]
+                modelos_a_probar = [m for m in dict.fromkeys(candidatos) if m in modelos_activos_cuenta]
+                extras = [
+                    m for m in modelos_activos_cuenta
+                    if m not in modelos_a_probar
+                    and any(k in m for k in ["flash", "hydrogen", "neon"])
+                    and not any(b in m for b in ["image", "tts", "audio", "embedding", "live", "robotics"])
+                ]
+                modelos_a_probar.extend(extras[:3])
                 if not modelos_a_probar:
-                    modelos_a_probar = [m for m in modelos_activos_cuenta if "flash" in m or "pro" in m]
+                    modelos_a_probar = [
+                        m for m in modelos_activos_cuenta
+                        if any(k in m for k in ["flash", "hydrogen", "pro"])
+                        and not any(b in m for b in ["image", "tts", "audio", "embedding", "live", "robotics"])
+                    ]
             else:
                 modelos_a_probar = list(dict.fromkeys(candidatos))
 
             estado_box = st.status(f"⚡ Redactando {tipo_documento} para {grado_seccion} en tiempo real...", expanded=True)
-            live_placeholder = st.empty()
             texto_generado = ""
             ultimo_err = None
 
             for mod in modelos_a_probar:
                 try:
+                    estado_box.write(f"🔄 Conectando con `{mod}`...")
                     texto_acumulado = ""
                     ultimo_update = time.time()
                     stream = client.models.generate_content_stream(
@@ -1605,6 +1622,9 @@ REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar 
                     if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
                         raise err
                     ultimo_err = err
+                    if "503" in err_msg or "UNAVAILABLE" in err_msg:
+                        estado_box.write(f"⏳ `{mod}` con alta demanda (503). Probando modelo alternativo...")
+                        time.sleep(1.0)
                     continue
 
             live_placeholder.empty()
@@ -1618,9 +1638,17 @@ REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar 
             st.session_state['fname_clean'] = f"{tipo_documento.replace(' ', '')}EF_{grado_seccion.replace(' ', '')}.docx"
             st.success(f"✅ ¡{tipo_documento} de Educación Física generado con éxito!")
         except Exception as e:
+            live_placeholder.empty()
+            if estado_box is not None:
+                estado_box.update(label="⚠️ No se pudo completar en este intento", state="error")
             err_str = str(e)
             if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                 st.warning("⏳ Límite de velocidad / cuota alcanzado. Por favor, espera 60 segundos y vuelve a intentarlo.")
+            elif "503" in err_str or "UNAVAILABLE" in err_str or "high demand" in err_str.lower():
+                st.warning(
+                    "⏳ Los servidores de Google AI Studio están temporalmente saturados por alta demanda (Error 503). "
+                    "Espera 15 a 30 segundos y vuelve a hacer clic en Generar, o prueba otro modelo en la barra lateral."
+                )
             elif "404" in err_str or "NOT_FOUND" in err_str:
                 st.error("❌ Error 404: La clave API no tiene acceso a este modelo o la API no está habilitada. Asegúrate de generar tu clave directamente en Google AI Studio.")
             else:
