@@ -385,7 +385,6 @@ st.markdown('''
         font-weight: 700 !important;
     }
 
-    /* Expanders y Status sin sobreescribir la fuente del ícono Material */
     [data-testid="stExpander"] {
         background-color: #FFFFFF !important;
         border: 1.5px solid #C7D2FE !important;
@@ -665,7 +664,7 @@ st.markdown(
 )
 
 
-def format_run_aptos(run, font_size=Pt(11.5), color_rgb=None, bold=False):
+def format_run_aptos(run, font_size=Pt(11.0), color_rgb=None, bold=False):
     run.font.name = 'Aptos'
     if font_size:
         run.font.size = font_size
@@ -700,12 +699,12 @@ def limpiar_texto_asteriscos(text: str) -> str:
     return text
 
 
-COLOR_LLAMATIVO = RGBColor(29, 78, 216)      # Azul eléctrico
-COLOR_SUBTITULOS = RGBColor(109, 40, 217)    # Púrpura elegante
+COLOR_LLAMATIVO = RGBColor(29, 78, 216)      # Azul eléctrico para destacados
+COLOR_SUBTITULOS = RGBColor(106, 27, 154)    # Púrpura exacto #6A1B9A
 
 
-def add_formatted_text(paragraph, text, font_size=Pt(11.5), font_color=RGBColor(30, 41, 59), bold_color=COLOR_LLAMATIVO):
-    paragraph.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+def add_formatted_text(paragraph, text, font_size=Pt(11.0), font_color=RGBColor(15, 23, 42), bold_color=COLOR_LLAMATIVO, alignment=WD_ALIGN_PARAGRAPH.JUSTIFY):
+    paragraph.paragraph_format.alignment = alignment
     paragraph.paragraph_format.space_after = Pt(0)
     paragraph.paragraph_format.space_before = Pt(0)
     text_limpio = limpiar_texto_asteriscos(text)
@@ -741,7 +740,7 @@ def set_cell_background(cell, fill_hex):
     tcPr.append(shading_elm)
 
 
-def set_cell_margins(cell, top=90, bottom=90, left=130, right=130):
+def set_cell_margins(cell, top=85, bottom=85, left=110, right=110):
     tcPr = cell._tc.get_or_add_tcPr()
     tcMar = OxmlElement('w:tcMar')
     for m_name, val in [('w:top', top), ('w:bottom', bottom), ('w:left', left), ('w:right', right)]:
@@ -752,7 +751,7 @@ def set_cell_margins(cell, top=90, bottom=90, left=130, right=130):
     tcPr.append(tcMar)
 
 
-def set_table_borders(table, color="93C5FD", sz="8", val="single"):
+def set_table_borders(table, color="93C5FD", sz="6", val="single"):
     tblPr = table._tbl.tblPr
     tblBorders = OxmlElement('w:tblBorders')
     for border_name in ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']:
@@ -781,7 +780,7 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     doc = docx.Document()
     style = doc.styles['Normal']
     style.font.name = 'Aptos'
-    style.font.size = Pt(11.5)
+    style.font.size = Pt(11.0)
     style.font.color.rgb = RGBColor(15, 23, 42)
     style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     style.paragraph_format.space_after = Pt(0)
@@ -804,15 +803,18 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
     lang.set(qn('w:eastAsia'), 'es-PE')
     lang.set(qn('w:bidi'), 'es-PE')
 
+    # Paleta pastel llamativa y moderna: azul cielo pastel, verde menta pastel, durazno/naranja pastel y lila/lavanda pastel
     AFICHE_THEMES = [
-        {"header": "1D4ED8", "text": RGBColor(255, 255, 255), "alt": "EFF6FF", "border": "93C5FD"},
-        {"header": "EA580C", "text": RGBColor(255, 255, 255), "alt": "FFF7ED", "border": "FDBA74"},
-        {"header": "059669", "text": RGBColor(255, 255, 255), "alt": "ECFDF5", "border": "6EE7B7"},
-        {"header": "7C3AED", "text": RGBColor(255, 255, 255), "alt": "F5F3FF", "border": "C4B5FD"}
+        {"header": "BAE6FD", "text": RGBColor(12, 74, 110), "alt": "F0F9FF", "border": "7DD3FC"},
+        {"header": "A7F3D0", "text": RGBColor(6, 78, 59), "alt": "ECFDF5", "border": "6EE7B7"},
+        {"header": "FED7AA", "text": RGBColor(124, 45, 18), "alt": "FFF7ED", "border": "FDBA74"},
+        {"header": "DDD6FE", "text": RGBColor(76, 29, 149), "alt": "F5F3FF", "border": "C4B5FD"}
     ]
     table_count = 0
+    salto_cotejo_agregado = False
 
     for section in doc.sections:
+        # Márgenes exactos: izquierdo 2.0 cm, derecho 1.0 cm, superior e inferior 1.5 cm en A4
         section.top_margin = Cm(1.5)
         section.bottom_margin = Cm(1.5)
         section.left_margin = Cm(2.0)
@@ -836,12 +838,17 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
         if rows > 0 and cols > 0:
             t = doc.add_table(rows=rows, cols=cols)
             t.alignment = WD_TABLE_ALIGNMENT.CENTER
-            set_table_borders(t, color=theme["border"], sz="8", val="single")
+            set_table_borders(t, color=theme["border"], sz="6", val="single")
             es_tabla_ilustracion = (
                 cols == 2
                 and any("ILUSTRACIÓN" in c.upper() or "AFICHE" in c.upper() for row_c in t_data for c in row_c)
             )
-            fsize_celda = Pt(10.5) if cols <= 3 else Pt(9.5)
+            es_tabla_cotejo = (
+                cols == 8
+                and any("SÍ" in c.upper() or "NO" in c.upper() for c in t_data[0])
+            )
+            fsize_celda = Pt(9.5) if cols >= 5 else Pt(10.5)
+            anchos_cotejo = [Cm(1.0), Cm(7.4), Cm(1.6), Cm(1.6), Cm(1.6), Cm(1.6), Cm(1.6), Cm(1.6)]
 
             for r_idx, row_cells in enumerate(t_data):
                 is_header = (r_idx == 0)
@@ -851,18 +858,25 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
                         cell = t.cell(r_idx, c_idx)
                         if es_tabla_ilustracion:
                             cell.width = Cm(12.2) if c_idx == 0 else Cm(5.8)
+                        elif es_tabla_cotejo and c_idx < len(anchos_cotejo):
+                            cell.width = anchos_cotejo[c_idx]
+
                         set_cell_background(cell, row_bg)
-                        set_cell_margins(cell, top=85, bottom=85, left=120, right=120)
+                        set_cell_margins(cell, top=75, bottom=75, left=95, right=95)
                         p_cell = cell.paragraphs[0]
                         p_cell.text = ""
-                        p_cell.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-                        p_cell.paragraph_format.space_after = Pt(0)
-                        p_cell.paragraph_format.space_before = Pt(0)
                         cell_clean = limpiar_texto_asteriscos(cell_value)
+
+                        if es_tabla_cotejo:
+                            align_c = WD_ALIGN_PARAGRAPH.LEFT if c_idx == 1 else WD_ALIGN_PARAGRAPH.CENTER
+                        else:
+                            align_c = WD_ALIGN_PARAGRAPH.CENTER if is_header else WD_ALIGN_PARAGRAPH.JUSTIFY
+
                         if is_header:
                             add_formatted_text(
                                 p_cell, cell_clean, font_size=fsize_celda,
-                                font_color=theme["text"], bold_color=theme["text"]
+                                font_color=theme["text"], bold_color=theme["text"],
+                                alignment=align_c
                             )
                             for r in p_cell.runs:
                                 r.font.bold = True
@@ -871,7 +885,8 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
                                 set_cell_background(cell, "FEF9E7")
                             add_formatted_text(
                                 p_cell, cell_clean, font_size=fsize_celda,
-                                font_color=RGBColor(30, 41, 59), bold_color=COLOR_LLAMATIVO
+                                font_color=RGBColor(15, 23, 42), bold_color=COLOR_LLAMATIVO,
+                                alignment=align_c
                             )
 
     for line in lines:
@@ -911,35 +926,35 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
 
         if is_inicio:
             p = doc.add_paragraph()
-            set_paragraph_shading(p, "DBEAFE")
+            set_paragraph_shading(p, "E0F2FE")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.space_before = Pt(4)
             clean_t = re.sub(r'^[#\-•\s]+', '', line_str).replace('*', '').strip()
             run = p.add_run(f" 🚀  {clean_t} ")
-            format_run_aptos(run, font_size=Pt(12.0), color_rgb=RGBColor(29, 78, 216), bold=True)
+            format_run_aptos(run, font_size=Pt(11.5), color_rgb=RGBColor(12, 74, 110), bold=True)
             continue
 
         if is_desarrollo:
             p = doc.add_paragraph()
-            set_paragraph_shading(p, "DCFCE7")
+            set_paragraph_shading(p, "D1FAE5")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.space_before = Pt(4)
             clean_t = re.sub(r'^[#\-•\s]+', '', line_str).replace('*', '').strip()
             run = p.add_run(f" ⚡  {clean_t} ")
-            format_run_aptos(run, font_size=Pt(12.0), color_rgb=RGBColor(5, 150, 105), bold=True)
+            format_run_aptos(run, font_size=Pt(11.5), color_rgb=RGBColor(6, 78, 59), bold=True)
             continue
 
         if is_cierre:
             p = doc.add_paragraph()
-            set_paragraph_shading(p, "FCE7F3")
+            set_paragraph_shading(p, "FFEDD5")
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.space_before = Pt(4)
             clean_t = re.sub(r'^[#\-•\s]+', '', line_str).replace('*', '').strip()
             run = p.add_run(f" 🏁  {clean_t} ")
-            format_run_aptos(run, font_size=Pt(12.0), color_rgb=RGBColor(157, 23, 77), bold=True)
+            format_run_aptos(run, font_size=Pt(11.5), color_rgb=RGBColor(124, 45, 18), bold=True)
             continue
 
         heading_match = re.match(r'^(#{1,6})\s*(.+)$', line_str)
@@ -947,23 +962,34 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
             hashes = heading_match.group(1)
             title_text = heading_match.group(2).strip().replace('**', '')
             level = len(hashes)
+
+            # Página independiente para Lista de Cotejo / Instrumento de Evaluación
+            if (
+                not es_horizontal
+                and not salto_cotejo_agregado
+                and level <= 3
+                and re.search(r'(INSTRUMENTO DE EVALUACI[ÓO]N|LISTA DE COTEJO)', title_text.upper())
+            ):
+                doc.add_page_break()
+                salto_cotejo_agregado = True
+
             p = doc.add_paragraph()
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.space_before = Pt(4)
             if level == 1:
-                set_paragraph_shading(p, "1D4ED8")
+                set_paragraph_shading(p, "6A1B9A")
                 run = p.add_run(f" ⚽  {title_text}  ")
-                format_run_aptos(run, font_size=Pt(13.5), color_rgb=RGBColor(255, 255, 255), bold=True)
+                format_run_aptos(run, font_size=Pt(13.0), color_rgb=RGBColor(255, 255, 255), bold=True)
             elif level == 2:
                 run = p.add_run(f"📌 {title_text}")
-                format_run_aptos(run, font_size=Pt(12.5), color_rgb=COLOR_SUBTITULOS, bold=True)
+                format_run_aptos(run, font_size=Pt(12.0), color_rgb=COLOR_SUBTITULOS, bold=True)
             elif level == 3:
                 run = p.add_run(f"➤ {title_text}")
                 format_run_aptos(run, font_size=Pt(11.5), color_rgb=COLOR_SUBTITULOS, bold=True)
             else:
                 run = p.add_run(f"• {title_text}")
-                format_run_aptos(run, font_size=Pt(11.5), color_rgb=COLOR_SUBTITULOS, bold=True)
+                format_run_aptos(run, font_size=Pt(11.0), color_rgb=COLOR_SUBTITULOS, bold=True)
             continue
 
         if line_str.startswith('>'):
@@ -985,15 +1011,15 @@ def markdown_to_docx(md_text, ie_nombre="I.E. N° 22314", es_horizontal=False):
             p.paragraph_format.space_after = Pt(1)
             p.paragraph_format.space_before = Pt(1)
             bullet_run = p.add_run("▸ ")
-            format_run_aptos(bullet_run, font_size=Pt(11.5), color_rgb=COLOR_SUBTITULOS, bold=True)
+            format_run_aptos(bullet_run, font_size=Pt(11.0), color_rgb=COLOR_SUBTITULOS, bold=True)
             clean_bullet = line_str[2:].strip()
-            add_formatted_text(p, clean_bullet, font_size=Pt(11.5), bold_color=COLOR_LLAMATIVO)
+            add_formatted_text(p, clean_bullet, font_size=Pt(11.0), bold_color=COLOR_LLAMATIVO)
         elif line_str != "":
             p = doc.add_paragraph()
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.space_before = Pt(1)
-            add_formatted_text(p, line_str, font_size=Pt(11.5), bold_color=COLOR_LLAMATIVO)
+            add_formatted_text(p, line_str, font_size=Pt(11.0), bold_color=COLOR_LLAMATIVO)
 
     if in_table and table_data:
         table_count += 1
@@ -1188,7 +1214,7 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with f1:
         num_doc = st.text_input("N.° de Sesión:", "01")
     with f2:
-        fecha_sugerida = st.text_input("Fecha:", "22 de junio de 2026")
+        fecha_sugerida = st.text_input("Fecha:", "15 de diciembre de 2026")
     with f3:
         duracion_sesion = st.selectbox("Duración de la Clase:", ["45 minutos", "90 minutos", "135 minutos"], index=1)
     with f4:
@@ -1261,7 +1287,7 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
             index=0
         )
         desc_motivacion_map = {
-            "A través de un afiche / imagen educativa": "🖼️ Se generará un cuadro con la escena del afiche educativo, las preguntas de observación y el espacio lateral para la ilustración.",
+            "A través de un afiche / imagen educativa": "🖼️ Se generará un cuadro con el afiche educativo, las preguntas de observación y el espacio lateral para la ilustración.",
             "A través de una dinámica física inicial": "🤸 Se generará un cuadro con una dinámica lúdica rompehielo paso a paso (dosificada al total de alumnos) y su ilustración lateral.",
             "A través de una historia": "📖 Se generará un cuadro con un relato breve motivador narrado a los niños, conectado con el reto motor y su ilustración lateral."
         }
@@ -1277,7 +1303,7 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
         detalle_motivacion = st.text_input(
             "Tema o idea específica para la motivación (Opcional):",
             value="",
-            placeholder="Ej. Cuento del viaje por la selva / Juego 'El semáforo'"
+            placeholder="Ej. Afiche de niños saltando aros / Juego 'El semáforo'"
         )
         enfoques_sel = st.multiselect(
             "Enfoque(s) Transversal(es):",
@@ -1299,7 +1325,7 @@ if tipo_documento == "Sesión de Aprendizaje de Ed. Física":
     with col_mat1:
         materiales_patio = st.text_area(
             "⚽ Materiales Deportivos y del Patio (indica cantidades reales):",
-            value="20 conos, 25 aros, 15 balones, 15 cuerdas individuales, 1 silbato, tiza, 4 colchonetas.",
+            value="28 aros, 16 conos, 12 cuerdas individuales, 4 balones blandos, 24 petos y 1 silbato.",
             height=70
         )
     with col_mat2:
@@ -1430,7 +1456,7 @@ def construir_prompt_sesion() -> str:
         else f"Tomar la Evidencia de la Sesión N.° {num_doc} de la Unidad subida (o generar la demostración práctica adecuada)."
     )
     enfoque_str = ", ".join(enfoques_sel) if enfoques_sel else "Enfoque Inclusivo o de Atención a la Diversidad, Enfoque de Derechos"
-    mat_patio_str = materiales_patio.strip() if materiales_patio.strip() else "20 conos, 25 aros, 15 balones, 1 silbato."
+    mat_patio_str = materiales_patio.strip() if materiales_patio.strip() else "28 aros, 16 conos, 12 cuerdas individuales, 4 balones blandos, 24 petos y 1 silbato."
     mat_est_str = materiales_estudiante.strip() if materiales_estudiante.strip() else "Botella de agua personal, toalla de mano, jabón, polo de cambio."
 
     contexto_unidad_final = contexto_unidad_extraido
@@ -1545,7 +1571,7 @@ if st.button(f"✨ Generar {tipo_documento}", use_container_width=True):
 REGLA ABSOLUTA DE FORMATO DE VIÑETAS: Para viñetas utiliza únicamente el guion ("- ") seguido del texto en negrita con doble asterisco ("**Título:** detalle"). Queda terminantemente PROHIBIDO usar asteriscos duplicados como "* *" o dejar asteriscos flotantes.
 REGLA ABSOLUTA SOBRE ESTÁNDARES Y DESEMPEÑOS: Los Estándares de Aprendizaje del CNEB y los Desempeños del grado NUNCA deben resumirse, recortarse ni acortarse con "...". Deben transcribirse ÍNTEGRAMENTE palabra por palabra, resaltando ÚNICAMENTE en **negrita** la parte exacta que se moviliza/precisa en cada sesión (prohibido poner todo el estándar en negrita).
 REGLA ABSOLUTA DE COHERENCIA CON UNIDAD PREVIA: Si el docente subió una Unidad/Proyecto y pidió la Sesión N.° X, respeta exactamente esa Sesión N.° X (su título, competencia, desempeño, criterios y propósito) sin confundirla con otra sesión.
-REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar o dejar incompletos los documentos al final. Concluye obligatoriamente todas las sesiones y la sección final de cierre formal con el espacio para firmas correspondientes.'''
+REGLA ABSOLUTA DE COMPLETITUD: Queda ESTRICTAMENTE PROHIBIDO recortar, abreviar, usar "..." o dejar incompletos los documentos al final (incluidas las 30 filas de la Lista de Cotejo cuando no haya Excel). Concluye obligatoriamente todas las secciones hasta las firmas correspondientes.'''
 
             config = types.GenerateContentConfig(
                 system_instruction=sys_inst,
@@ -1677,4 +1703,4 @@ if st.session_state['resultado_md'] is not None:
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             use_container_width=True
         )
-        st.info("💡 Nota: Word generado en A4 con márgenes 2 cm / 1 cm / 1.5 cm, fuente Aptos 11.5 pt, subtítulos en púrpura, paleta pastel (azul eléctrico, naranja vibrante, verde esmeralda y morado) y recuadros laterales para ilustraciones en la Sesión.")
+        st.info("💡 Nota: Word generado en A4 con márgenes 2.0 cm / 1.0 cm / 1.5 cm, fuente Aptos 11 pt, subtítulos en púrpura (#6A1B9A), encabezados pastel modernos, recuadros laterales para ilustraciones y Lista de Cotejo en página independiente con columnas SÍ / NO.")
